@@ -19,8 +19,11 @@ import type {
 } from '../types';
 
 type AiHealth = {
+  configured?: boolean;
   enabled: boolean;
+  available?: boolean;
   model: string;
+  code?: string;
   message: string;
 };
 
@@ -187,6 +190,8 @@ export function AiAssistant() {
     }
   }
 
+  const sanaAvailable = health?.available ?? health?.enabled ?? false;
+
   return (
     <div className="min-w-0 space-y-4 sm:space-y-6">
       <section className="overflow-hidden rounded-[24px] border border-slate-200 bg-white p-5 shadow-sm dark:border-white/10 dark:bg-[#202020] sm:rounded-[28px] sm:p-6">
@@ -220,10 +225,16 @@ export function AiAssistant() {
           </button>
         </div>
 
-        <div className={`mt-5 inline-flex items-center gap-2 rounded-full px-3 py-2 text-xs font-black ${health?.enabled ? 'bg-emerald-50 text-emerald-700' : checking ? 'bg-slate-100 text-slate-500' : 'bg-amber-50 text-amber-700'}`}>
-          <span className={`h-2 w-2 rounded-full ${health?.enabled ? 'bg-emerald-500' : checking ? 'bg-slate-400' : 'bg-amber-500'}`} />
-          {checking ? 'Verificando configuração' : health?.enabled ? 'Sana configurada' : 'Sana temporariamente indisponível'}
+        <div className={`mt-5 inline-flex items-center gap-2 rounded-full px-3 py-2 text-xs font-black ${sanaAvailable ? 'bg-emerald-50 text-emerald-700' : checking ? 'bg-slate-100 text-slate-500' : 'bg-amber-50 text-amber-700'}`}>
+          <span className={`h-2 w-2 rounded-full ${sanaAvailable ? 'bg-emerald-500' : checking ? 'bg-slate-400' : 'bg-amber-500'}`} />
+          {checking ? 'Verificando conexão' : sanaAvailable ? 'Sana conectada' : 'Sana temporariamente indisponível'}
         </div>
+
+        {!checking && health?.message && (
+          <p className={`mt-3 rounded-2xl px-4 py-3 text-sm font-bold ${sanaAvailable ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800'}`}>
+            {health.message}
+          </p>
+        )}
       </section>
 
       <section className="grid gap-6 lg:grid-cols-[1fr_420px]">
@@ -273,7 +284,7 @@ export function AiAssistant() {
             <button
               type="button"
               onClick={identify}
-              disabled={!imageUrl || loading || health?.enabled === false}
+              disabled={!imageUrl || loading || !sanaAvailable}
               className="mt-3 flex w-full items-center justify-center gap-2 rounded-2xl bg-safe-dark px-4 py-3 text-sm font-black text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {loading ? <Loader2 size={17} className="animate-spin" /> : <Sparkles size={17} />}

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   CheckSquare,
-  FileText,
+  Minus,
+  Plus,
   RefreshCcw,
   Search,
   Share2,
@@ -142,11 +143,17 @@ export function PrintQueue() {
   }
 
   function setCopies(id: string, copies: number) {
-    const safeCopies = Math.min(Math.max(copies || 1, 1), 30);
+    const safeCopies = Math.min(Math.max(Math.floor(copies || 1), 1), 30);
 
-    setSelected((old) =>
-      old.map((item) => (item.id === id ? { ...item, copies: safeCopies } : item))
-    );
+    setSelected((old) => {
+      if (old.some((item) => item.id === id)) {
+        return old.map((item) =>
+          item.id === id ? { ...item, copies: safeCopies } : item
+        );
+      }
+
+      return [...old, { id, copies: safeCopies }];
+    });
   }
 
   function toggleSelectAllVisible() {
@@ -177,7 +184,8 @@ export function PrintQueue() {
   }
 
   function printSingle(id: string) {
-    navigate(`/imprimir-folha?items=${encodeURIComponent(`${id}:1`)}`);
+    const copies = selected.find((item) => item.id === id)?.copies || 1;
+    navigate(`/imprimir-folha?items=${encodeURIComponent(`${id}:${copies}`)}`);
   }
 
   function printSelected() {
@@ -313,7 +321,7 @@ export function PrintQueue() {
         <div className="mt-4 rounded-2xl bg-safe-soft px-4 py-3 text-xs font-bold leading-5 text-safe-dark">
           <p>{getMobilePrintHelpText()}</p>
           <p className="mt-1">
-            Perfil preparado para <strong>Tomate MDK-022 • etiqueta 102 × 152 mm • 203 dpi</strong>.
+            Perfil preparado para <strong>Tomate MDK-022 • etiqueta 80 × 50 mm • 203 dpi</strong>.
             No computador, a conexão direta usa Bluetooth SPP/porta serial; no Android, usa
             BLE. O PDF térmico continua disponível como contingência.
           </p>
@@ -418,19 +426,44 @@ export function PrintQueue() {
                     </button>
 
                     <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                      {checked && (
-                        <label className="flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-600 dark:border-white/10 dark:bg-[#202020] dark:text-slate-200">
-                          Cópias
-                          <input
-                            type="number"
-                            min={1}
-                            max={30}
-                            value={selectedItem?.copies || 1}
-                            onChange={(event) => setCopies(item.id, Number(event.target.value))}
-                            className="w-16 rounded-xl border border-slate-200 bg-slate-50 px-2 py-1 text-center text-sm outline-none dark:border-white/10 dark:bg-[#151515]"
-                          />
-                        </label>
-                      )}
+                      <div
+                        className={`flex items-center gap-2 rounded-2xl border px-3 py-2 shadow-sm ${
+                          checked
+                            ? 'border-safe-green bg-safe-soft text-safe-dark'
+                            : 'border-slate-200 bg-white text-slate-600 dark:border-white/10 dark:bg-[#202020] dark:text-slate-200'
+                        }`}
+                      >
+                        <span className="mr-1 text-xs font-black uppercase tracking-wider">
+                          Nº de cópias
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setCopies(item.id, (selectedItem?.copies || 1) - 1)}
+                          className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-safe-dark transition hover:bg-slate-50 disabled:opacity-40"
+                          disabled={(selectedItem?.copies || 1) <= 1}
+                          aria-label="Diminuir número de cópias"
+                        >
+                          <Minus size={17} />
+                        </button>
+                        <input
+                          type="number"
+                          min={1}
+                          max={30}
+                          value={selectedItem?.copies || 1}
+                          onChange={(event) => setCopies(item.id, Number(event.target.value))}
+                          className="h-9 w-14 rounded-xl border border-slate-200 bg-white px-1 text-center text-lg font-black text-safe-dark outline-none focus:border-safe-green"
+                          aria-label={`Número de cópias de ${item.productName}`}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setCopies(item.id, (selectedItem?.copies || 1) + 1)}
+                          className="flex h-9 w-9 items-center justify-center rounded-xl bg-safe-green text-white transition hover:brightness-105 disabled:opacity-40"
+                          disabled={(selectedItem?.copies || 1) >= 30}
+                          aria-label="Aumentar número de cópias"
+                        >
+                          <Plus size={17} />
+                        </button>
+                      </div>
 
                       <button
                         type="button"

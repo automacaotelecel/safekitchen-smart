@@ -3,66 +3,18 @@ import { ArrowLeft, Bluetooth, Printer, RefreshCcw } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 
 import { api } from '../api/client';
-import type { Label, LabelExtraData, LabelType } from '../types';
-import { formatPtDate, formatPtDateTime } from '../utils/date';
-import { labelBaseDateName } from '../utils/labels';
+import { LabelQrCode } from '../components/LabelQrCode';
+import type { Label } from '../types';
+import {
+  getLabelPrintRows,
+  labelTrackingUrl,
+  labelTypeName,
+} from '../utils/labelPrintData';
 import {
   getDirectPrintSupport,
   printDirectToTomate,
   TOMATE_PRINT_BUILD,
 } from '../utils/niimbotDirectPrint';
-
-const labelTypeMap: Record<string, string> = {
-  PRODUTO_ABERTO: 'Produto aberto',
-  PRODUCAO: 'Produção',
-  DESCONGELAMENTO_DESSALGUE: 'Descongelamento/dessalgue',
-  ARMAZENAMENTO_CARNES: 'Armazenamento de carnes',
-  REEMBALAGEM: 'Reembalagem',
-  AMOSTRAS: 'Amostras',
-  NAO_CONFORME: 'Não conforme',
-  PRODUTO_QUIMICO: 'Produto químico',
-};
-
-function labelTypeName(type?: LabelType | string | null) {
-  return labelTypeMap[type || ''] || type || 'Etiqueta';
-}
-
-function brDateTime(value?: string | null) {
-  return formatPtDateTime(value);
-}
-
-function brDate(value?: string | null) {
-  return formatPtDate(value);
-}
-
-function conservationName(mode?: string | null) {
-  const map: Record<string, string> = {
-    AMBIENTE: 'Ambiente',
-    REFRIGERADO: 'Refrigerado',
-    CONGELADO: 'Congelado',
-  };
-
-  return map[mode || ''] || mode || '—';
-}
-
-function getExtraData(label: Label): LabelExtraData {
-  if (!label.extraData) return {};
-
-  if (typeof label.extraData === 'object') return label.extraData;
-
-  try {
-    const parsed = JSON.parse(label.extraData);
-    return parsed && typeof parsed === 'object' ? parsed : {};
-  } catch {
-    return {};
-  }
-}
-
-function asText(value: unknown) {
-  if (value === null || value === undefined) return '';
-  if (Array.isArray(value)) return value.filter(Boolean).join(', ');
-  return String(value);
-}
 
 function Row({ label, value }: { label: string; value?: string | null }) {
   if (!value || value === '—') return null;
@@ -76,82 +28,29 @@ function Row({ label, value }: { label: string; value?: string | null }) {
 }
 
 function LabelCard({ label }: { label: Label }) {
-  const extra = getExtraData(label);
-  const isSample = label.type === 'AMOSTRAS';
-  const validityTitle = isSample ? 'Descarte' : 'Validade';
+  const rows = getLabelPrintRows(label).slice(0, 8);
+  const trackingUrl = labelTrackingUrl(label.id);
+  const isNonConforming = label.type === 'NAO_CONFORME';
 
   return (
-    <article className="print-label-card">
+    <article className={`print-label-card ${isNonConforming ? 'is-nonconforming' : ''}`}>
       <header className="print-label-header">
-        <div>
-          <p>{labelTypeName(label.type)}</p>
-          <h2>{label.productName || 'Produto'}</h2>
-        </div>
+        <p>{labelTypeName(label.type)}</p>
+        <h2>{label.productName || 'Produto'}</h2>
       </header>
 
       <main className="print-label-body">
-        <Row label="Responsável" value={label.responsibleName || '—'} />
-        <Row label={validityTitle} value={brDateTime(label.expiresAt)} />
-
-        {!isSample && <Row label="Conservação" value={conservationName(label.conservationMode)} />}
-        {!isSample && label.type !== 'ARMAZENAMENTO_CARNES' && (
-          <Row label={labelBaseDateName(label.type)} value={brDateTime(label.openedAt)} />
-        )}
-
-        {isSample && <Row label="Restaurante" value={asText(extra.restaurantName) || '—'} />}
-        {isSample && <Row label="Turno" value={asText(extra.sampleShift) || '—'} />}
-        {isSample && (
-          <Row
-            label="Coleta"
-            value={`${brDate(asText(extra.collectionDate))} ${asText(extra.collectionTime)}`.trim()}
-          />
-        )}
-
-        {label.type === 'ARMAZENAMENTO_CARNES' && (
-          <>
-            <Row label="Tipo" value={asText(extra.meatType)} />
-            <Row label="MAPA/SIF" value={asText(extra.mapaSif)} />
-            <Row label="Recebimento" value={brDate(asText(extra.receiptDate))} />
-            <Row
-              label="Temperatura"
-              value={
-                extra.receivingTemperatureC !== null &&
-                extra.receivingTemperatureC !== undefined &&
-                asText(extra.receivingTemperatureC) !== ''
-                  ? `${asText(extra.receivingTemperatureC)} °C`
-                  : undefined
-              }
-            />
-            <Row label="Armazenamento" value={asText(extra.storageType)} />
-          </>
-        )}
-
-        {label.type === 'PRODUTO_QUIMICO' && (
-          <>
-            <Row label="Finalidade" value={asText(extra.chemicalPurpose)} />
-            <Row label="Validade" value={brDate(asText(extra.chemicalValidity))} />
-            <Row label="Diluição ml" value={asText(extra.dilutionMl)} />
-            <Row label="Diluição água" value={asText(extra.dilutionLiters)} />
-          </>
-        )}
-
-        {label.type === 'NAO_CONFORME' && (
-          <>
-            <Row label="Não conformidade" value={asText(extra.nonConformityReasons)} />
-            <Row label="Ação" value={asText(extra.actionTaken)} />
-          </>
-        )}
-
-        <Row label="Marca" value={label.brand || undefined} />
-        <Row label="Fornecedor" value={label.supplier || undefined} />
-        <Row label="Lote" value={label.batch || undefined} />
-        <Row label="Quantidade" value={label.quantity || undefined} />
-        <Row label="Obs." value={label.observations || undefined} />
+        {rows.map((row) => (
+          <Row key={`${row.label}-${row.value}`} label={row.label} value={row.value} />
+        ))}
       </main>
 
-      <footer className="print-label-footer">
-        SafeKitchen Smart - {label.id}
-      </footer>
+      <aside className="print-label-qr">
+        <LabelQrCode value={trackingUrl} />
+        <strong>RASTREAR</strong>
+      </aside>
+
+      <footer className="print-label-footer">SafeKitchen Smart • {label.id}</footer>
     </article>
   );
 }
@@ -313,7 +212,7 @@ export function PrintLabelsPage() {
           <>
             <strong>Bluetooth direto indisponível:</strong> {directSupport.reason} No
             Windows, instale o driver 4BARCODE fornecido com a impressora e use “Imprimir pelo
-            navegador” com papel 102 × 152 mm, escala 100% e sem margens.
+            navegador” com papel 80 × 50 mm, escala 100% e sem margens.
           </>
         )}
       </div>

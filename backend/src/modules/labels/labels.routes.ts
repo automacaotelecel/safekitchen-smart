@@ -347,6 +347,25 @@ router.post('/by-ids', async (req, res) => {
   return ok(res, labels);
 });
 
+router.get('/:id', async (req, res) => {
+  if (!req.user) return fail(res, 'Não autenticado.', 401);
+
+  const label = await prisma.label.findFirst({
+    where: {
+      id: String(req.params.id),
+      restaurantId: req.user.restaurantId,
+    },
+    include: {
+      restaurant: {
+        select: { name: true },
+      },
+    },
+  });
+
+  if (!label) return fail(res, 'Etiqueta não encontrada nesta empresa.', 404);
+  return ok(res, label);
+});
+
 router.get('/:id/pdf', async (req, res) => {
   if (!req.user) return fail(res, 'Não autenticado.', 401);
 

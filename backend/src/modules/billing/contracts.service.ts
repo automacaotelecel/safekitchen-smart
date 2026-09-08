@@ -113,6 +113,7 @@ function snapshotFrom(contract: CommercialContract): ContractSnapshot {
 
 export async function renderContractPdf(contract: CommercialContract) {
   const snapshot = snapshotFrom(contract);
+  const includesStarterKit = snapshot.plan.code === 'PRO';
   const doc = new PDFDocument({ size: 'A4', margins: { top: 46, bottom: 46, left: 52, right: 52 } });
   const chunks: Buffer[] = [];
   doc.on('data', (chunk) => chunks.push(Buffer.from(chunk)));
@@ -149,7 +150,11 @@ export async function renderContractPdf(contract: CommercialContract) {
   paragraph('A licença mensal vigorará por prazo indeterminado, com renovação automática a cada mês. O CONTRATANTE poderá solicitar o cancelamento pelos canais disponibilizados. O cancelamento interrompe cobranças futuras, sem apagar obrigações vencidas. Reembolsos da implantação observarão a legislação aplicável, o direito de arrependimento quando cabível e a proporção dos serviços comprovadamente executados, nos limites permitidos por lei.');
 
   heading('6. REQUISITOS TÉCNICOS E INTEGRAÇÕES');
-  paragraph('A implantação é realizada remotamente. O CONTRATANTE deverá disponibilizar conexão com a internet, computador ou dispositivo compatível, usuários responsáveis e as informações necessárias à configuração. Impressoras, etiquetas, termômetros e demais equipamentos não estão incluídos, salvo proposta comercial escrita em separado. Integrações dependem de compatibilidade técnica, documentação e acesso fornecidos pelo fabricante do dispositivo.');
+  paragraph(
+    includesStarterKit
+      ? 'A implantação é realizada remotamente. O SKS Kit Inicial inclui uma impressora Tomate MDK-022 e um rolo inicial de etiquetas, conforme descrito na contratação. Reposições de etiquetas, frete adicional, termômetros e demais equipamentos não descritos não estão incluídos. O CONTRATANTE deverá disponibilizar conexão com a internet, computador ou dispositivo compatível e usuários responsáveis.'
+      : 'A implantação é realizada remotamente. O CONTRATANTE deverá disponibilizar conexão com a internet, computador ou dispositivo compatível, usuários responsáveis e uma impressora compatível. Impressoras, etiquetas, termômetros e demais equipamentos não estão incluídos no SKS Software, salvo proposta comercial escrita em separado. Integrações dependem de compatibilidade técnica, documentação e acesso fornecidos pelo fabricante do dispositivo.'
+  );
 
   heading('7. SOFTWARE, DISPONIBILIDADE E RESPONSABILIDADES');
   paragraph('A CONTRATADA realizará esforços razoáveis para manter o serviço disponível, podendo efetuar manutenções e atualizações. O CONTRATANTE é responsável por usuários, senhas, conexão, cadastros, conferência de etiquetas, medições, validades e decisões operacionais. Resultados de inteligência artificial devem ser conferidos por pessoa habilitada antes do uso.');

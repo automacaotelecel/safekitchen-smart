@@ -729,9 +729,10 @@ function ContractModal({
             agendamento da implantação.
           </p>
           <p className="mt-2">
-            <strong>Equipamentos:</strong> impressoras, etiquetas, termômetros e
-            dispositivos não estão incluídos. Integrações dependem de
-            compatibilidade técnica.
+            <strong>Equipamentos:</strong>{' '}
+            {plan.code === 'PRO'
+              ? 'o SKS Kit Inicial inclui uma impressora Tomate MDK-022 e um rolo inicial de etiquetas. Reposições, termômetros e outros dispositivos não estão incluídos.'
+              : 'o SKS Software não inclui impressora, etiquetas, termômetros ou outros dispositivos. É necessário possuir uma impressora compatível.'}
           </p>
           <p className="mt-2">
             <strong>Aceite eletrônico:</strong> versão, data, usuário, IP,

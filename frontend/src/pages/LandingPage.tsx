@@ -22,6 +22,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { api } from '../api/client';
+import { InstallAppButton } from '../components/InstallAppButton';
 import type { CommercialPlan } from '../types';
 
 const benefits = [
@@ -71,6 +72,8 @@ const steps = [
 ];
 
 const comparison = [
+  ['Impressora Tomate MDK-022', 'Não incluída', 'Incluída'],
+  ['Rolo inicial de etiquetas', 'Não incluído', '1 rolo incluído'],
   ['Configuração inicial', 'Incluída', 'Incluída'],
   ['Cadastro do estabelecimento', 'Incluído', 'Incluído'],
   ['Cadastro de usuários', 'Até 5', 'Até 25'],
@@ -95,7 +98,7 @@ const faqs = [
   {
     question: 'Impressora e termômetros estão incluídos?',
     answer:
-      'Não. Equipamentos e insumos são adquiridos pelo cliente. Nossa equipe orienta a configuração e, no plano Pro, avalia a integração com dispositivos tecnicamente compatíveis.',
+      'O SKS Kit Inicial inclui uma impressora Tomate MDK-022 e um rolo inicial de etiquetas. O SKS Software não inclui equipamentos. Termômetros e reposições de insumos são adquiridos separadamente.',
   },
   {
     question: 'Quando a mensalidade começa?',
@@ -156,7 +159,7 @@ function PlanCard({ plan }: { plan: CommercialPlan }) {
     >
       {plan.highlighted && (
         <span className="absolute -top-3 left-5 rounded-full bg-[#19d09c] px-4 py-1 text-[10px] font-black uppercase tracking-wider text-[#073b4c]">
-          Mais completo
+          Kit com impressora
         </span>
       )}
       <p
@@ -270,6 +273,9 @@ export function LandingPage() {
           </nav>
 
           <div className="hidden items-center gap-2 lg:flex">
+            <div className="w-36">
+              <InstallAppButton helpPlacement="below" />
+            </div>
             <Link
               to="/login"
               className="rounded-xl px-4 py-2.5 text-sm font-black text-[#073b4c]"
@@ -312,6 +318,9 @@ export function LandingPage() {
                   {label}
                 </a>
               ))}
+              <div className="mt-3">
+                <InstallAppButton helpPlacement="below" />
+              </div>
               <div className="mt-3 grid grid-cols-2 gap-2">
                 <Link
                   to="/login"
@@ -594,8 +603,8 @@ export function LandingPage() {
             <div className="mt-14 overflow-hidden rounded-[26px] border border-slate-200">
               <div className="grid grid-cols-[1.45fr_.7fr_.7fr] bg-[#073b4c] px-4 py-4 text-xs font-black uppercase tracking-wider text-white sm:px-6">
                 <span>Recursos</span>
-                <span>Start</span>
-                <span>Pro</span>
+                <span>Software</span>
+                <span>Kit Inicial</span>
               </div>
               {comparison.map(([feature, start, pro], index) => (
                 <div
@@ -612,8 +621,8 @@ export function LandingPage() {
             </div>
 
             <p className="mt-6 text-center text-xs font-semibold leading-5 text-slate-400">
-              Equipamentos, insumos e deslocamentos presenciais não estão
-              incluídos. Integrações dependem de compatibilidade técnica.
+              O Kit Inicial inclui a Tomate MDK-022 e 1 rolo. Reposições,
+              termômetros e deslocamentos presenciais não estão incluídos.
             </p>
           </div>
         </section>

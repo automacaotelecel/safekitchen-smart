@@ -1,5 +1,10 @@
-import type { Label, LabelExtraData, LabelType } from '../types';
-import { labelBaseDateName } from './labels';
+import type { Label } from '../types';
+import {
+  getLabelPrintRows,
+  labelTrackingUrl,
+  labelTypeName,
+} from './labelPrintData';
+import { encodeQrMatrix, QR_QUIET_ZONE_MODULES } from './qrCode';
 
 export type DirectPrintStage =
   | 'connecting'
@@ -53,8 +58,8 @@ type SerialApi = {
 };
 
 const MODEL = 'MDK-022' as const;
-const LABEL_WIDTH_MM = 50;
-const LABEL_HEIGHT_MM = 30;
+const LABEL_WIDTH_MM = 80;
+const LABEL_HEIGHT_MM = 50;
 const configuredGap = Number(import.meta.env.VITE_TOMATE_LABEL_GAP_MM ?? 3);
 const LABEL_GAP_MM =
   Number.isFinite(configuredGap) && configuredGap >= 0.5 && configuredGap <= 10
@@ -65,7 +70,7 @@ const LABEL_WIDTH_DOTS = LABEL_WIDTH_MM * DOTS_PER_MM;
 const LABEL_HEIGHT_DOTS = LABEL_HEIGHT_MM * DOTS_PER_MM;
 const MAX_DIRECT_PAGES = 30;
 const FEASYCOM_SERVICE_UUID = 0xfff0;
-const BUILD_ID = 'MDK022-50X30-2026-08-28-02';
+const BUILD_ID = 'MDK022-80X50-2026-09-01-04';
 
 // A foto de autodiagnóstico informa BLE e SPP. FFF0/FFF2 é o perfil transparente
 // padrão documentado pela Feasycom; os UUIDs adicionais cobrem outros módulos
@@ -149,88 +154,6 @@ export function getDirectPrintSupport() {
   };
 }
 
-function parseExtraData(label: Label): LabelExtraData {
-  if (!label.extraData) return {};
-  if (typeof label.extraData === 'object') return label.extraData;
-
-  try {
-    const parsed = JSON.parse(label.extraData);
-    return parsed && typeof parsed === 'object' ? parsed : {};
-  } catch {
-    return {};
-  }
-}
-
-function typeName(type: LabelType) {
-  const names: Record<LabelType, string> = {
-    PRODUTO_ABERTO: 'PRODUTO ABERTO',
-    PRODUCAO: 'PRODUÇÃO',
-    DESCONGELAMENTO_DESSALGUE: 'DESCONGELAMENTO / DESSALGUE',
-    ARMAZENAMENTO_CARNES: 'ARMAZENAMENTO DE CARNES',
-    REEMBALAGEM: 'REEMBALAGEM',
-    AMOSTRAS: 'AMOSTRA',
-    NAO_CONFORME: 'NÃO CONFORME',
-    PRODUTO_QUIMICO: 'PRODUTO QUÍMICO',
-  };
-
-  return names[type] || 'ETIQUETA';
-}
-
-function conservationName(value?: string | null) {
-  const names: Record<string, string> = {
-    AMBIENTE: 'Ambiente',
-    REFRIGERADO: 'Refrigerado',
-    CONGELADO: 'Congelado',
-  };
-
-  return names[value || ''] || value || '—';
-}
-
-function formatDateTime(value?: string | null) {
-  if (!value) return '—';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '—';
-
-  return date.toLocaleString('pt-BR', {
-    timeZone: 'America/Sao_Paulo',
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
-
-function formatDate(value: unknown) {
-  if (!value) return '—';
-  const raw = String(value);
-  const dateOnly = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-
-  if (dateOnly) return `${dateOnly[3]}/${dateOnly[2]}/${dateOnly[1]}`;
-
-  const date = new Date(raw);
-  if (Number.isNaN(date.getTime())) return raw;
-
-  return date.toLocaleDateString('pt-BR', {
-    timeZone: 'America/Sao_Paulo',
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-  });
-}
-
-function formatTemperature(value: unknown) {
-  if (value === null || value === undefined || value === '') return '';
-  const numeric = Number(value);
-  return Number.isFinite(numeric) ? `${numeric.toLocaleString('pt-BR')} °C` : String(value);
-}
-
-function asText(value: unknown) {
-  if (value === null || value === undefined) return '';
-  if (Array.isArray(value)) return value.filter(Boolean).join(', ');
-  return String(value);
-}
-
 function fitText(context: CanvasRenderingContext2D, text: string, maxWidth: number) {
   if (context.measureText(text).width <= maxWidth) return text;
 
@@ -242,59 +165,32 @@ function fitText(context: CanvasRenderingContext2D, text: string, maxWidth: numb
   return `${result}…`;
 }
 
-function collectRows(label: Label): Array<[string, string]> {
-  const extra = parseExtraData(label);
-  const rows: Array<[string, string]> = [
-    [labelBaseDateName(label.type), formatDateTime(label.openedAt)],
-    [label.type === 'AMOSTRAS' ? 'Descarte' : 'Validade', formatDateTime(label.expiresAt)],
-    ['Responsável', label.responsibleName || '—'],
-    ['Conservação', conservationName(label.conservationMode)],
-  ];
+function drawQrCode(
+  context: CanvasRenderingContext2D,
+  value: string,
+  x: number,
+  y: number,
+  size: number
+) {
+  const matrix = encodeQrMatrix(value);
+  const quiet = QR_QUIET_ZONE_MODULES;
+  const moduleSize = size / (matrix.length + quiet * 2);
 
-  const push = (title: string, value: unknown) => {
-    const text = asText(value).trim();
-    if (text) rows.push([title, text]);
-  };
+  context.fillStyle = '#ffffff';
+  context.fillRect(x, y, size, size);
+  context.fillStyle = '#000000';
 
-  if (label.type === 'ARMAZENAMENTO_CARNES') {
-    push('Tipo de carne', extra.meatType);
-    push('MAPA/SIF', extra.mapaSif);
-    push('Recebimento', formatDate(extra.receiptDate));
-    push('Temperatura', formatTemperature(extra.receivingTemperatureC));
-    push('Armazenamento', extra.storageType);
-  }
-
-  if (label.type === 'AMOSTRAS') {
-    push('Restaurante', extra.restaurantName);
-    push('Turno', extra.sampleShift);
-    push(
-      'Coleta',
-      `${formatDate(extra.collectionDate)} ${asText(extra.collectionTime)}`.trim()
-    );
-  }
-
-  if (label.type === 'PRODUTO_QUIMICO') {
-    push('Finalidade', extra.chemicalPurpose);
-    push('Diluição', [extra.dilutionMl, extra.dilutionLiters].filter(Boolean).join(' / '));
-    push('Validade química', formatDate(extra.chemicalValidity));
-  }
-
-  if (label.type === 'NAO_CONFORME') {
-    push('Não conformidade', extra.nonConformityReasons);
-    push('Ação tomada', extra.actionTaken);
-  }
-
-  if (label.type === 'DESCONGELAMENTO_DESSALGUE') {
-    push('Método', extra.thawingMethod);
-  }
-
-  push('Marca', label.brand);
-  push('Fornecedor', label.supplier);
-  push('Lote', label.batch);
-  push('Quantidade', label.quantity);
-  push('Observações', label.observations);
-
-  return rows.slice(0, 11);
+  matrix.forEach((row, rowIndex) => {
+    row.forEach((dark, columnIndex) => {
+      if (!dark) return;
+      context.fillRect(
+        x + (columnIndex + quiet) * moduleSize,
+        y + (rowIndex + quiet) * moduleSize,
+        moduleSize + 0.35,
+        moduleSize + 0.35
+      );
+    });
+  });
 }
 
 function renderLabelCanvas(label: Label) {
@@ -305,54 +201,63 @@ function renderLabelCanvas(label: Label) {
   const context = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
   if (!context) throw new Error('O navegador não conseguiu preparar a etiqueta.');
 
-  const margin = 7;
+  const margin = 8;
   const contentWidth = canvas.width - margin * 2;
+  const qrSize = 136;
+  const qrX = canvas.width - margin - qrSize;
+  const qrY = margin + 2;
+  const leftRight = qrX - 10;
+  const leftWidth = leftRight - margin;
   context.fillStyle = '#ffffff';
   context.fillRect(0, 0, canvas.width, canvas.height);
   context.strokeStyle = '#000000';
   context.lineWidth = 2;
   context.strokeRect(margin, margin, contentWidth, canvas.height - margin * 2);
 
-  // Em 50 x 30 mm não usamos uma faixa preta no cabeçalho: além de economizar
-  // a cabeça térmica, isso mantém o título e os quatro campos essenciais legíveis.
   context.fillStyle = '#000000';
   context.textBaseline = 'middle';
   context.textAlign = 'center';
-  context.font = '800 10px Arial, sans-serif';
+  context.font =
+    label.type === 'NAO_CONFORME'
+      ? '900 34px Arial, sans-serif'
+      : '900 16px Arial, sans-serif';
   context.fillText(
-    fitText(context, typeName(label.type), contentWidth - 20),
-    canvas.width / 2,
-    17
+    fitText(context, labelTypeName(label.type).toUpperCase(), leftWidth - 18),
+    margin + leftWidth / 2,
+    label.type === 'NAO_CONFORME' ? 28 : 20
   );
 
-  context.font = '900 27px Arial, sans-serif';
+  context.font =
+    label.type === 'NAO_CONFORME'
+      ? '900 27px Arial, sans-serif'
+      : '900 31px Arial, sans-serif';
   context.fillText(
-    fitText(context, (label.productName || 'Produto').toUpperCase(), contentWidth - 22),
-    canvas.width / 2,
-    39
+    fitText(context, (label.productName || 'Produto').toUpperCase(), leftWidth - 18),
+    margin + leftWidth / 2,
+    label.type === 'NAO_CONFORME' ? 64 : 55
   );
 
-  const dividerY = 57;
+  const dividerY = 82;
   context.beginPath();
   context.moveTo(margin + 8, dividerY);
-  context.lineTo(canvas.width - margin - 8, dividerY);
+  context.lineTo(leftRight, dividerY);
   context.lineWidth = 2;
   context.stroke();
 
-  const rows = collectRows(label).slice(0, 4);
-  const rowsTop = dividerY + 3;
-  const footerTop = canvas.height - 31;
+  const rows = getLabelPrintRows(label).slice(0, 8);
+  const rowsTop = dividerY + 4;
+  const footerTop = canvas.height - 34;
   const rowHeight = Math.floor((footerTop - rowsTop) / Math.max(rows.length, 1));
-  const titleWidth = 112;
+  const titleWidth = 132;
 
-  rows.forEach(([title, value], index) => {
+  rows.forEach(({ label: title, value }, index) => {
     const top = rowsTop + index * rowHeight;
     const baseline = top + rowHeight / 2;
 
     if (index > 0) {
       context.beginPath();
       context.moveTo(margin + 8, top);
-      context.lineTo(canvas.width - margin - 8, top);
+      context.lineTo(leftRight, top);
       context.lineWidth = 1;
       context.strokeStyle = '#777777';
       context.stroke();
@@ -360,16 +265,28 @@ function renderLabelCanvas(label: Label) {
 
     context.fillStyle = '#000000';
     context.textAlign = 'left';
-    context.font = '800 13px Arial, sans-serif';
+    context.font = '900 15px Arial, sans-serif';
     context.fillText(fitText(context, title, titleWidth), margin + 10, baseline);
     context.textAlign = 'right';
-    context.font = '700 14px Arial, sans-serif';
+    context.font = '800 17px Arial, sans-serif';
     context.fillText(
-      fitText(context, value || '—', contentWidth - titleWidth - 34),
-      canvas.width - margin - 10,
+      fitText(context, value || '—', leftWidth - titleWidth - 28),
+      leftRight,
       baseline
     );
   });
+
+  drawQrCode(context, labelTrackingUrl(label.id), qrX, qrY, qrSize);
+  context.textAlign = 'center';
+  context.fillStyle = '#000000';
+  context.font = '900 13px Arial, sans-serif';
+  context.fillText('RASTREAR', qrX + qrSize / 2, qrY + qrSize + 12);
+  context.font = '700 9px Arial, sans-serif';
+  context.fillText(
+    fitText(context, label.id, qrSize - 8),
+    qrX + qrSize / 2,
+    qrY + qrSize + 29
+  );
 
   context.beginPath();
   context.moveTo(margin + 8, footerTop);
@@ -381,14 +298,14 @@ function renderLabelCanvas(label: Label) {
   context.setLineDash([]);
 
   context.textAlign = 'left';
-  context.font = '800 10px Arial, sans-serif';
-  context.fillText('SafeKitchen Smart', margin + 10, canvas.height - 17);
+  context.font = '900 12px Arial, sans-serif';
+  context.fillText('SafeKitchen Smart • 80 × 50 mm', margin + 10, canvas.height - 18);
   context.textAlign = 'right';
-  context.font = '600 8px Arial, sans-serif';
+  context.font = '700 9px Arial, sans-serif';
   context.fillText(
-    fitText(context, label.id, contentWidth - 145),
+    fitText(context, label.id, contentWidth - 260),
     canvas.width - margin - 10,
-    canvas.height - 17
+    canvas.height - 18
   );
 
   if (label.status === 'CANCELADA') {
@@ -397,7 +314,7 @@ function renderLabelCanvas(label: Label) {
     context.rotate(-Math.PI / 6);
     context.globalAlpha = 0.24;
     context.textAlign = 'center';
-    context.font = '900 44px Arial, sans-serif';
+    context.font = '900 58px Arial, sans-serif';
     context.fillText('CANCELADA', 0, 0);
     context.restore();
   }
@@ -713,7 +630,7 @@ export async function printDirectToTomate(
 
     onProgress?.({
       stage: 'preparing',
-      message: `Preparando ${frozenLabels.length} etiqueta(s) TSPL em 50 × 30 mm…`,
+      message: `Preparando ${frozenLabels.length} etiqueta(s) TSPL em 80 × 50 mm…`,
       total: frozenLabels.length,
     });
 

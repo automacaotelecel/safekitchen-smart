@@ -826,14 +826,71 @@ async function askGemini(imageBase64: string, mimeType: string) {
   throw lastError || new ProviderError('A Sana está sem um modelo disponível no momento.', 503, 'NO_MODEL');
 }
 
-router.get('/health', (_req, res) => {
-  return ok(res, {
-    enabled: Boolean(env.geminiApiKey),
-    model: env.geminiModel,
-    message: env.geminiApiKey
-      ? 'Credencial da Sana configurada. A disponibilidade do provedor é validada em cada análise.'
-      : 'Sana indisponível: GEMINI_API_KEY não configurada no servidor.',
-  });
+router.get('/health', async (_req, res) => {
+  if (!env.geminiApiKey) {
+    return ok(res, {
+      configured: false,
+      enabled: false,
+      available: false,
+      model: env.geminiModel,
+      code: 'NOT_CONFIGURED',
+      message: 'Sana indisponível: GEMINI_API_KEY não configurada no servidor.',
+    });
+  }
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), Math.min(env.aiTimeoutMs, 8_000));
+
+  try {
+    const response = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(env.geminiModel)}`,
+      {
+        headers: { 'x-goog-api-key': env.geminiApiKey },
+        signal: controller.signal,
+      }
+    );
+    const data = await response.json().catch(() => null);
+
+    if (!response.ok) {
+      const providerError = providerResponseError(
+        data,
+        response.status,
+        'A Sana está configurada, mas o provedor não respondeu corretamente.'
+      );
+
+      return ok(res, {
+        configured: true,
+        enabled: false,
+        available: false,
+        model: env.geminiModel,
+        code: providerError.code,
+        message: providerError.message,
+      });
+    }
+
+    return ok(res, {
+      configured: true,
+      enabled: true,
+      available: true,
+      model: env.geminiModel,
+      code: 'READY',
+      message: 'Sana conectada e pronta para analisar.',
+    });
+  } catch (error) {
+    return ok(res, {
+      configured: true,
+      enabled: false,
+      available: false,
+      model: env.geminiModel,
+      code: error instanceof Error && error.name === 'AbortError' ? 'TIMEOUT' : 'PROVIDER_UNAVAILABLE',
+      message:
+        error instanceof Error && error.name === 'AbortError'
+          ? 'A Sana demorou para responder. Tente verificar novamente em instantes.'
+          : 'Não foi possível confirmar a conexão da Sana neste momento.',
+    });
+  } finally {
+    clearTimeout(timeout);
+  }
 });
 
 router.post('/suggest-validity', async (req, res) => {

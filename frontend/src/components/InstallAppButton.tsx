@@ -8,6 +8,7 @@ type BeforeInstallPromptEvent = Event & {
 
 type InstallAppButtonProps = {
   compact?: boolean;
+  helpPlacement?: 'above' | 'below';
 };
 
 function isStandalone() {
@@ -17,7 +18,10 @@ function isStandalone() {
   );
 }
 
-export function InstallAppButton({ compact = false }: InstallAppButtonProps) {
+export function InstallAppButton({
+  compact = false,
+  helpPlacement = 'above',
+}: InstallAppButtonProps) {
   const [installEvent, setInstallEvent] = useState<BeforeInstallPromptEvent | null>(null);
   const [installed, setInstalled] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
@@ -83,7 +87,7 @@ export function InstallAppButton({ compact = false }: InstallAppButtonProps) {
       </button>
 
       {showHelp && !installed && (
-        <div className="absolute bottom-14 right-0 z-50 w-72 rounded-3xl border border-slate-200 bg-white p-4 text-left shadow-app dark:border-white/10 dark:bg-[#202020]">
+        <div className={`absolute right-0 z-50 w-72 rounded-3xl border border-slate-200 bg-white p-4 text-left shadow-app dark:border-white/10 dark:bg-[#202020] ${helpPlacement === 'below' ? 'top-14' : 'bottom-14'}`}>
           <p className="text-sm font-black text-safe-dark dark:text-white">Instalação manual</p>
           {isIOS ? (
             <p className="mt-2 text-xs font-semibold leading-relaxed text-slate-600 dark:text-slate-300">

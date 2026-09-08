@@ -51,7 +51,12 @@ export function Login() {
       });
 
       setToken(data.token);
-      navigate(data.requiresContracting ? '/assinatura' : '/painel', { replace: true });
+      const requestedNext = searchParams.get('next') || '';
+      const safeNext =
+        requestedNext.startsWith('/') && !requestedNext.startsWith('//')
+          ? requestedNext
+          : '/painel';
+      navigate(data.requiresContracting ? '/assinatura' : safeNext, { replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao entrar.');
     } finally {

@@ -6,12 +6,14 @@ import { ActiveSubscriptionRoute } from './components/ActiveSubscriptionRoute';
 import { AppErrorBoundary } from './components/AppErrorBoundary';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { LandingPage } from './pages/LandingPage';
+import { registerServiceWorker } from './utils/pwa';
 import './index.css';
 
 const Login = lazy(() => import('./pages/Login').then((module) => ({ default: module.Login })));
 const Dashboard = lazy(() => import('./pages/Dashboard').then((module) => ({ default: module.Dashboard })));
 const NewLabel = lazy(() => import('./pages/NewLabel').then((module) => ({ default: module.NewLabel })));
 const History = lazy(() => import('./pages/History').then((module) => ({ default: module.History })));
+const LabelTrace = lazy(() => import('./pages/LabelTrace').then((module) => ({ default: module.LabelTrace })));
 const PrintQueue = lazy(() => import('./pages/PrintQueue'));
 const PrintLabelsPage = lazy(() => import('./pages/PrintLabelsPage').then((module) => ({ default: module.PrintLabelsPage })));
 const AiAssistant = lazy(() => import('./pages/AiAssistant').then((module) => ({ default: module.AiAssistant })));
@@ -39,6 +41,8 @@ function PageLoader() {
     </div>
   );
 }
+
+registerServiceWorker();
 
 ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
   <React.StrictMode>
@@ -70,6 +74,7 @@ ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
               <Route path="/painel" element={<Dashboard />} />
               <Route path="/nova-etiqueta" element={<NewLabel />} />
               <Route path="/historico" element={<History />} />
+              <Route path="/rastreio/:id" element={<LabelTrace />} />
               <Route path="/impressao" element={<PrintQueue />} />
               <Route path="/ia" element={<AiAssistant />} />
               <Route path="/produtos" element={<Products />} />

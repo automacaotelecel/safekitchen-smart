@@ -30,6 +30,7 @@ import {
   notifyDevice,
   primeNotificationSound,
 } from '../utils/deviceNotifications';
+import { InstallAppButton } from './InstallAppButton';
 import { ThemeToggle } from './ThemeToggle';
 
 const links = [
@@ -246,7 +247,12 @@ export function Layout() {
       </nav>
 
       <div className={`mt-auto ${compact ? 'pt-4' : 'pt-8'}`}>
-        {!compact && <ThemeToggle compact={false} />}
+        <InstallAppButton compact={compact} />
+        {!compact && (
+          <div className="mt-3">
+            <ThemeToggle compact={false} />
+          </div>
+        )}
 
         <button
           onClick={logout}
