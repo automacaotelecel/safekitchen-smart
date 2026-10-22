@@ -190,7 +190,7 @@ router.post('/', async (req, res) => {
   ) {
     return fail(
       res,
-      'A temperatura de recebimento é exclusiva da etiqueta de armazenamento de carnes.',
+      'A temperatura de recebimento é exclusiva da etiqueta de armazenamento de perecíveis.',
       422
     );
   }
@@ -378,7 +378,11 @@ router.get('/:id/pdf', async (req, res) => {
 
   if (!label) return fail(res, 'Etiqueta não encontrada.', 404);
 
-  const buffer = await generateLabelPdf(label as any);
+  const copiesRaw = Number(req.query.copies || 1);
+  if (!Number.isInteger(copiesRaw) || copiesRaw < 1 || copiesRaw > 30) return fail(res, 'Quantidade de cópias inválida.', 422);
+  const buffer = copiesRaw === 1
+    ? await generateLabelPdf(label as any)
+    : await generateBatchLabelsPdf(Array.from({ length: copiesRaw }, () => label) as any);
 
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Disposition', `inline; filename="etiqueta-${label.id}.pdf"`);

@@ -3,6 +3,7 @@ import {
   Archive,
   CheckCircle2,
   ClipboardCheck,
+  Download,
   ExternalLink,
   FileUp,
   MinusCircle,
@@ -10,7 +11,7 @@ import {
   XCircle,
 } from 'lucide-react';
 
-import { api } from '../api/client';
+import { api, API_URL, getToken } from '../api/client';
 import { localDateTimeInput } from '../utils/date';
 import {
   openEvidenceDocument,
@@ -41,6 +42,7 @@ function recordEvidenceCount(record: AuditRecord) {
 
 export function Audits() {
   const [jurisdiction, setJurisdiction] = useState<'BR' | 'SP'>('BR');
+  const [includeFuture, setIncludeFuture] = useState(false);
   const [template, setTemplate] = useState<AuditTemplate | null>(null);
   const [history, setHistory] = useState<AuditRecord[]>([]);
   const [answers, setAnswers] = useState<Record<string, AnswerState>>({});
@@ -65,7 +67,7 @@ export function Audits() {
 
     try {
       const [templateData, historyData, storageInfo] = await Promise.all([
-        api<AuditTemplate>(`/api/audits/template?jurisdiction=${jurisdiction}`),
+        api<AuditTemplate>(`/api/audits/template?jurisdiction=${jurisdiction}&includeFuture=${includeFuture ? 1 : 0}`),
         api<AuditRecord[]>('/api/audits'),
         api<StorageInfo>('/api/documents/storage'),
       ]);
@@ -85,7 +87,7 @@ export function Audits() {
 
   useEffect(() => {
     void load();
-  }, [jurisdiction]);
+  }, [jurisdiction, includeFuture]);
 
   const sections = useMemo(() => {
     const groups = new Map<string, NonNullable<AuditTemplate['items']>>();
@@ -168,6 +170,7 @@ export function Audits() {
           ...form,
           occurredAt: new Date(form.occurredAt).toISOString(),
           jurisdiction,
+          includeFuture,
           notes: form.notes || null,
           answers: template.items.map((item) => ({
             itemId: item.id,
@@ -197,6 +200,21 @@ export function Audits() {
     } finally {
       setSaving(false);
     }
+  }
+
+  async function downloadAudit(record: AuditRecord) {
+    try {
+      const response = await fetch(`${API_URL}/api/audits/${record.id}/report`, {
+        headers: { Authorization: `Bearer ${getToken() || ''}` },
+      });
+      if (!response.ok) throw new Error('Não foi possível exportar esta auditoria.');
+      const url = URL.createObjectURL(await response.blob());
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `auditoria-${record.id}.csv`;
+      document.body.appendChild(link); link.click(); link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+    } catch (error) { setMessage(error instanceof Error ? error.message : 'Erro ao exportar auditoria.'); }
   }
 
   async function archive(id: string) {
@@ -328,8 +346,11 @@ export function Audits() {
             {jurisdiction === 'SP' && (
               <div className="mt-4 rounded-2xl border border-blue-200 bg-blue-50 p-4 text-xs font-semibold leading-5 text-blue-900">
                 A opção São Paulo está ativa: o checklist combina a RDC 216 com os itens
-                complementares estaduais e sinaliza a transição entre as Portarias CVS nº
-                5/2013 e nº 3/2026.
+                complementares da CVS nº 5/2013, vigente até 31/01/2027.
+                <label className="mt-3 flex cursor-pointer items-center gap-2 text-sm font-black">
+                  <input type="checkbox" checked={includeFuture} onChange={(event) => setIncludeFuture(event.target.checked)} />
+                  Incluir verificação opcional de adequação à CVS nº 3/2026 (vigência 01/02/2027)
+                </label>
               </div>
             )}
 
@@ -470,6 +491,17 @@ export function Audits() {
                     {new Date(record.occurredAt).toLocaleString('pt-BR')} •{' '}
                     {record.responsibleName}
                   </p>
+                  {(record.data?.nonConform || 0) > 0 && (
+                    <details className="mt-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+                      <summary className="cursor-pointer font-black">{record.data?.nonConform} não conformidade(s) — ver itens</summary>
+                      <div className="mt-2 space-y-2">{(record.data?.answers || []).filter((answer) => answer.result === 'NON_CONFORM').map((answer) => (
+                        <div key={answer.itemId} className="rounded-lg bg-white p-2">
+                          <p className="font-bold">{template?.items.find((item) => item.id === answer.itemId)?.requirement || `Item ${answer.itemId}`}</p>
+                          {answer.notes && <p className="mt-1">{answer.notes}</p>}
+                        </div>
+                      ))}</div>
+                    </details>
+                  )}
                   {recordEvidenceCount(record) > 0 && (
                     <div className="mt-2 flex flex-wrap gap-2">
                       {(record.data?.answers || [])
@@ -491,6 +523,7 @@ export function Audits() {
                   )}
                 </div>
                 <div className="flex items-center gap-3">
+                  <button type="button" onClick={() => void downloadAudit(record)} className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-3 py-2 text-xs font-black" title="Planilha detalhada com conformidades, não conformidades e evidências"><Download size={15}/> Baixar auditoria</button>
                   <span className="rounded-full bg-safe-soft px-3 py-2 text-xs font-black text-safe-green">
                     {recordScore(record)}% conforme
                   </span>

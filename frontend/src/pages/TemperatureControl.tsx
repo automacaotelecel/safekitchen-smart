@@ -3,14 +3,18 @@ import {
   AlertTriangle,
   CheckCircle2,
   Cpu,
+  Download,
+  Pencil,
+  Trash2,
   Plus,
   RefreshCcw,
   Thermometer,
 } from 'lucide-react';
 
-import { api } from '../api/client';
-import { localDateTimeInput } from '../utils/date';
+import { api, API_URL, getToken } from '../api/client';
+import { localDateInput, localDateTimeInput } from '../utils/date';
 import type {
+  Employee,
   TemperatureCategory,
   TemperaturePoint,
   TemperatureReading,
@@ -46,6 +50,12 @@ type DeviceCreated = {
 export function TemperatureControl() {
   const [readings, setReadings] = useState<TemperatureReading[]>([]);
   const [points, setPoints] = useState<TemperaturePoint[]>([]);
+  const [devices, setDevices] = useState<Array<{id: string; name: string; pointId: string | null; active: boolean; protocol: string}>>([]);
+  const [employees, setEmployees] = useState<Employee[]>([]);
+  const [editingPointId, setEditingPointId] = useState<string | null>(null);
+  const [exportPeriod, setExportPeriod] = useState({ from: localDateInput(new Date(Date.now()-30*86400000)), to: localDateInput(), kind: 'ALL' });
+  const [exporting, setExporting] = useState(false);
+
   const [summary, setSummary] = useState({
     total24h: 0,
     alerts24h: 0,
@@ -54,6 +64,7 @@ export function TemperatureControl() {
   const [form, setForm] = useState({
     category: 'EQUIPMENT' as TemperatureCategory,
     pointId: '',
+    deviceId: '',
     subject: '',
     temperatureC: '',
     secondaryTemperatureC: '',
@@ -72,7 +83,7 @@ export function TemperatureControl() {
   const [deviceForm, setDeviceForm] = useState({
     name: '',
     pointId: '',
-    protocol: 'API',
+    protocol: 'MANUAL',
   });
   const [createdDevice, setCreatedDevice] = useState<DeviceCreated | null>(null);
   const [message, setMessage] = useState('');
@@ -81,18 +92,20 @@ export function TemperatureControl() {
 
   async function load() {
     setLoading(true);
-    setMessage('');
-
     try {
-      const [summaryData, pointsData, readingsData] = await Promise.all([
+      const [summaryData, pointsData, readingsData, devicesData, employeesData] = await Promise.all([
         api<typeof summary>('/api/temperature/summary'),
         api<TemperaturePoint[]>('/api/temperature/points'),
         api<TemperatureReading[]>('/api/temperature/readings?limit=100'),
+        api<typeof devices>('/api/temperature/devices'),
+        api<Employee[]>('/api/employees'),
       ]);
 
       setSummary(summaryData);
       setPoints(pointsData);
       setReadings(readingsData);
+      setDevices(devicesData);
+      setEmployees(employeesData.filter((employee) => employee.active));
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Erro ao carregar temperaturas.');
     } finally {
@@ -110,11 +123,12 @@ export function TemperatureControl() {
     setMessage('');
 
     try {
-      await api<TemperatureReading>('/api/temperature/readings', {
+      const saved = await api<TemperatureReading>('/api/temperature/readings', {
         method: 'POST',
         body: JSON.stringify({
           category: form.category,
           pointId: form.pointId || null,
+          deviceId: form.deviceId || null,
           subject: form.subject,
           temperatureC: Number(form.temperatureC),
           secondaryTemperatureC: form.secondaryTemperatureC
@@ -142,8 +156,9 @@ export function TemperatureControl() {
         notes: '',
         destination: '',
       }));
-      setMessage('Medição registrada com sucesso.');
+      setReadings((previous) => [saved, ...previous].slice(0, 100));
       await load();
+      setMessage('Medição registrada com sucesso e incluída no histórico.');
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Erro ao registrar medição.');
     } finally {
@@ -156,8 +171,8 @@ export function TemperatureControl() {
     setMessage('');
 
     try {
-      const point = await api<TemperaturePoint>('/api/temperature/points', {
-        method: 'POST',
+      const point = await api<TemperaturePoint>(editingPointId ? `/api/temperature/points/${editingPointId}` : '/api/temperature/points', {
+        method: editingPointId ? 'PATCH' : 'POST',
         body: JSON.stringify({
           name: pointForm.name,
           category: pointForm.category,
@@ -177,8 +192,9 @@ export function TemperatureControl() {
         maxTemperature: '',
       });
       setForm((old) => ({ ...old, pointId: point.id, category: point.category }));
-      setMessage('Ponto de medição cadastrado.');
+      setEditingPointId(null);
       await load();
+      setMessage('Ponto de medição salvo com sucesso.');
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Erro ao cadastrar ponto.');
     }
@@ -200,11 +216,51 @@ export function TemperatureControl() {
       });
 
       setCreatedDevice(data);
-      setDeviceForm({ name: '', pointId: '', protocol: 'API' });
+      setDeviceForm({ name: '', pointId: '', protocol: 'MANUAL' });
       await load();
+      setMessage('Equipamento manual cadastrado.');
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Erro ao cadastrar dispositivo.');
     }
+  }
+
+  async function archivePoint(id: string) {
+    if (!window.confirm('Excluir este ponto? O histórico de medições será preservado.')) return;
+    try {
+      await api(`/api/temperature/points/${id}`, { method: 'DELETE' });
+      if (editingPointId === id) setEditingPointId(null);
+      await load();
+      setMessage('Ponto desativado. As medições anteriores foram preservadas.');
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Erro ao excluir ponto.');
+    }
+  }
+
+  function beginEditPoint(point: TemperaturePoint) {
+    setEditingPointId(point.id);
+    setPointForm({ name: point.name, category: point.category, minTemperature: point.minTemperature?.toString() || '', maxTemperature: point.maxTemperature?.toString() || '' });
+  }
+
+  async function downloadSheet() {
+    setExporting(true);
+    setMessage('');
+    try {
+      const qs = new URLSearchParams(exportPeriod);
+      const response = await fetch(`${API_URL}/api/temperature/export?${qs}`, {
+        headers: { Authorization: `Bearer ${getToken() || ''}` },
+      });
+      if (!response.ok) throw new Error('Não foi possível gerar a planilha. Confira as datas e sua assinatura.');
+      const url = URL.createObjectURL(await response.blob());
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `controle-temperaturas-${exportPeriod.from}-a-${exportPeriod.to}.csv`;
+      document.body.appendChild(link);
+      link.click(); link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+      setMessage('Planilha CSV gerada para abrir no Excel.');
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Não foi possível exportar os registros.');
+    } finally { setExporting(false); }
   }
 
   const pointsForCategory = points.filter((point) => point.category === form.category);
@@ -228,7 +284,7 @@ export function TemperatureControl() {
             </p>
             <h1 className="mt-2 text-3xl font-black text-safe-dark">Controle de temperatura</h1>
             <p className="mt-2 max-w-3xl text-sm font-medium leading-6 text-slate-500">
-              Registre medições manuais ou receba leituras de termômetros e gateways compatíveis.
+              Registre medições manuais de temperatura por ponto e equipamento.
               Limites configurados geram alertas automaticamente.
             </p>
           </div>
@@ -246,7 +302,7 @@ export function TemperatureControl() {
         <div className="mt-5 grid gap-3 sm:grid-cols-3">
           <SummaryCard label="Medições em 24h" value={summary.total24h} icon={Thermometer} />
           <SummaryCard label="Alertas em 24h" value={summary.alerts24h} icon={AlertTriangle} alert />
-          <SummaryCard label="Dispositivos ativos" value={summary.activeDevices} icon={Cpu} />
+          <SummaryCard label="Equipamentos cadastrados" value={summary.activeDevices} icon={Cpu} />
         </div>
 
         {message && (
@@ -272,6 +328,7 @@ export function TemperatureControl() {
                     ...old,
                     category: event.target.value as TemperatureCategory,
                     pointId: '',
+                    deviceId: '',
                   }))
                 }
                 className="input-base"
@@ -288,7 +345,7 @@ export function TemperatureControl() {
               <select
                 value={form.pointId}
                 onChange={(event) =>
-                  setForm((old) => ({ ...old, pointId: event.target.value }))
+                  setForm((old) => ({ ...old, pointId: event.target.value, deviceId: '' }))
                 }
                 className="input-base"
               >
@@ -305,7 +362,16 @@ export function TemperatureControl() {
               </p>
             </Field>
 
-            <Field label={form.category === 'EQUIPMENT' ? 'Equipamento' : 'Alimento/produto'}>
+            <Field label="Equipamento cadastrado (opcional)">
+              <select className="input-base" value={form.deviceId} onChange={(event) => setForm((old) => ({...old, deviceId: event.target.value, subject: devices.find((d) => d.id === event.target.value)?.name || old.subject }))}>
+                <option value="">Sem equipamento vinculado</option>
+                {devices.filter((device) => device.active && (!device.pointId || device.pointId === form.pointId)).map((device) => (
+                  <option key={device.id} value={device.id}>{device.name}</option>
+                ))}
+              </select>
+            </Field>
+
+            <Field label={form.category === 'EQUIPMENT' ? 'Equipamento/identificação' : 'Alimento/produto'}>
               <input
                 required
                 value={form.subject}
@@ -405,14 +471,10 @@ export function TemperatureControl() {
             </Field>
 
             <Field label="Responsável">
-              <input
-                required
-                value={form.responsibleName}
-                onChange={(event) =>
-                  setForm((old) => ({ ...old, responsibleName: event.target.value }))
-                }
-                className="input-base"
-              />
+              <select required value={form.responsibleName} onChange={(event) => setForm((old) => ({ ...old, responsibleName: event.target.value }))} className="input-base">
+                <option value="">Selecionar funcionário</option>
+                {employees.map((employee) => <option key={employee.id} value={employee.name}>{employee.name}</option>)}
+              </select>
             </Field>
 
             <div className="md:col-span-2">
@@ -440,7 +502,7 @@ export function TemperatureControl() {
         <div className="space-y-4">
           <details className="rounded-[28px] border border-slate-200 bg-white p-5 shadow-sm">
             <summary className="cursor-pointer text-lg font-black text-safe-dark">
-              Cadastrar área/ponto e limites
+              {editingPointId ? 'Editar ponto e limites' : 'Cadastrar área/ponto e limites'}
             </summary>
             <p className="mt-2 text-xs font-semibold leading-5 text-slate-500">
               “Ponto” representa uma área da cozinha ou um equipamento específico que precisa
@@ -501,68 +563,44 @@ export function TemperatureControl() {
                 />
               </div>
               <button className="w-full rounded-2xl bg-safe-dark px-4 py-3 text-sm font-black text-white">
-                Salvar ponto
+                {editingPointId ? 'Atualizar ponto' : 'Salvar ponto'}
               </button>
+              {editingPointId && <button type="button" className="w-full rounded-xl border px-4 py-2 text-sm font-bold" onClick={() => {setEditingPointId(null);setPointForm({name:'',category:'EQUIPMENT',minTemperature:'',maxTemperature:''});}}>Cancelar edição</button>}
+              <div className="space-y-2 border-t pt-3">
+                <p className="text-sm font-black">Pontos cadastrados</p>
+                {points.map((point) => <div key={point.id} className="flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-sm"><span>{point.name} · {categoryLabels[point.category]}</span><div className="flex gap-1"><button type="button" aria-label={`Editar ${point.name}`} onClick={() => beginEditPoint(point)} className="rounded-lg p-2 hover:bg-slate-100"><Pencil size={16}/></button><button type="button" aria-label={`Excluir ${point.name}`} onClick={() => void archivePoint(point.id)} className="rounded-lg p-2 text-red-600 hover:bg-red-50"><Trash2 size={16}/></button></div></div>)}
+              </div>
             </form>
           </details>
 
           <details className="rounded-[28px] border border-slate-200 bg-white p-5 shadow-sm">
-            <summary className="cursor-pointer text-lg font-black text-safe-dark">
-              Integração automática
-            </summary>
-            <p className="mt-3 text-sm font-medium leading-6 text-slate-500">
-              Cadastre um termômetro Wi-Fi ou um gateway BLE/API. O aparelho deve enviar as
-              leituras para o endereço e a chave gerados pelo sistema.
-            </p>
-            <form onSubmit={saveDevice} className="mt-4 space-y-3">
-              <input
-                required
-                value={deviceForm.name}
-                onChange={(event) =>
-                  setDeviceForm((old) => ({ ...old, name: event.target.value }))
-                }
-                className="input-base"
-                placeholder="Nome do dispositivo"
-              />
-              <select
-                value={deviceForm.pointId}
-                onChange={(event) =>
-                  setDeviceForm((old) => ({ ...old, pointId: event.target.value }))
-                }
-                className="input-base"
-              >
+            <summary className="cursor-pointer text-lg font-black text-safe-dark">Cadastrar equipamentos</summary>
+            <p className="mt-3 text-sm text-slate-600">Associe equipamentos a uma área/ponto. Ex.: Açougue → Freezer 1.</p>
+            <form className="mt-4 space-y-3" onSubmit={saveDevice}>
+              <input required className="input-base" placeholder="Ex.: Freezer 1" value={deviceForm.name} onChange={(event) => setDeviceForm((old) => ({...old, name: event.target.value}))}/>
+              <select className="input-base" value={deviceForm.pointId} onChange={(event) => setDeviceForm((old) => ({...old, pointId: event.target.value}))}>
                 <option value="">Sem ponto vinculado</option>
-                {points.map((point) => (
-                  <option key={point.id} value={point.id}>
-                    {point.name}
-                  </option>
-                ))}
+                {points.map((point) => <option key={point.id} value={point.id}>{point.name}</option>)}
               </select>
-              <select
-                value={deviceForm.protocol}
-                onChange={(event) =>
-                  setDeviceForm((old) => ({ ...old, protocol: event.target.value }))
-                }
-                className="input-base"
-              >
-                <option value="API">API/HTTP</option>
-                <option value="WIFI">Wi-Fi</option>
-                <option value="BLE_GATEWAY">Gateway Bluetooth</option>
-                <option value="MQTT">MQTT</option>
-              </select>
-              <button className="w-full rounded-2xl bg-safe-dark px-4 py-3 text-sm font-black text-white">
-                Gerar integração
-              </button>
+              <button className="w-full rounded-2xl bg-safe-dark px-4 py-3 text-sm font-black text-white">Salvar equipamento</button>
             </form>
-
-            {createdDevice && (
-              <div className="mt-4 rounded-2xl bg-amber-50 p-4 text-xs font-bold text-amber-800">
-                <p>{createdDevice.warning}</p>
-                <p className="mt-2 break-all">Rota: {createdDevice.ingestPath}</p>
-                <p className="mt-2 break-all">Chave: {createdDevice.apiKey}</p>
-              </div>
-            )}
+            <div className="mt-3 space-y-2">{devices.filter((device) => device.active && device.protocol === 'MANUAL').map((device) => <p key={device.id} className="rounded-lg bg-slate-50 px-3 py-2 text-sm font-semibold">{device.name} · {points.find((point) => point.id === device.pointId)?.name || 'Sem ponto'}</p>)}</div>
           </details>
+          <div className="rounded-[28px] border border-dashed border-slate-200 bg-slate-50 p-5">
+            <h3 className="font-black text-safe-dark">Integração automática <span className="ml-2 rounded-full bg-amber-100 px-2 py-1 text-xs text-amber-800">EM BREVE</span></h3>
+            <p className="mt-2 text-sm text-slate-600">Leituras automáticas por sensores e termômetros conectados.</p>
+          </div>
+        </div>
+      </section>
+
+      <section className="rounded-[28px] border border-slate-200 bg-white p-5 shadow-sm">
+        <h2 className="text-xl font-black text-safe-dark">Gerar planilha de controle de temperatura</h2>
+        <p className="mt-2 text-sm text-slate-500">Selecione o período e o tipo de controle. O arquivo CSV abre no Excel.</p>
+        <div className="mt-4 grid gap-3 sm:grid-cols-4">
+          <Field label="Data inicial"><input type="date" className="input-base" value={exportPeriod.from} onChange={(event)=>setExportPeriod((old)=>({...old, from:event.target.value}))}/></Field>
+          <Field label="Data final"><input type="date" className="input-base" value={exportPeriod.to} onChange={(event)=>setExportPeriod((old)=>({...old, to:event.target.value}))}/></Field>
+          <Field label="Tipo de planilha"><select className="input-base" value={exportPeriod.kind} onChange={(event)=>setExportPeriod((old)=>({...old, kind:event.target.value}))}><option value="ALL">Todos os controles</option>{categories.map((category)=><option key={category} value={category}>{categoryLabels[category]}</option>)}</select></Field>
+          <button type="button" disabled={exporting} onClick={() => void downloadSheet()} className="mt-7 flex items-center justify-center gap-2 rounded-2xl bg-safe-green px-4 py-3 text-sm font-black text-white disabled:opacity-50"><Download size={17}/>{exporting ? 'Gerando...' : 'Baixar planilha'}</button>
         </div>
       </section>
 
@@ -598,7 +636,7 @@ export function TemperatureControl() {
                     </div>
                     <p className="mt-1 text-xs font-semibold text-slate-500">
                       {categoryLabels[reading.category]} • {formatDate(reading.occurredAt)} •{' '}
-                      {reading.responsibleName} • {reading.source === 'DEVICE' ? 'Automática' : 'Manual'}
+                      {reading.responsibleName} • {reading.point?.name ? `${reading.point.name} • ` : ''}{reading.source === 'DEVICE' ? 'Automática' : 'Manual'}
                     </p>
                   </div>
                   <div className="text-right">

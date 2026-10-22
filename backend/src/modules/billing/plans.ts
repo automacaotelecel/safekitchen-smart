@@ -1,5 +1,3 @@
-import { env } from '../../config/env';
-
 export type PlanCode = 'START' | 'PRO';
 
 export type CommercialPlan = {
@@ -29,10 +27,10 @@ export function getCommercialPlans(): CommercialPlan[] {
     {
       code: 'START',
       name: 'SKS Software',
-      audience: 'Para quem já possui impressora compatível',
+      audience: 'Software com implantação e suporte remoto inclusos',
       description: 'Implantação do SafeKitchen Smart com configuração da operação e da impressão.',
-      setupAmountCents: cents(env.planStartSetupPrice),
-      amountCents: cents(env.planStartMonthlyPrice),
+      setupAmountCents: cents(497),
+      amountCents: cents(297),
       currency: 'BRL',
       interval: 'MONTH',
       highlighted: false,
@@ -51,16 +49,16 @@ export function getCommercialPlans(): CommercialPlan[] {
         'Etiquetas, impressão e registros digitais',
         'Controle e histórico de temperatura manual',
         'Documentos e alertas de vencimento',
-        'Relatórios operacionais básicos',
+        'Planilhas, IA de boas práticas, checklists e auditorias',
       ],
     },
     {
       code: 'PRO',
       name: 'SKS Kit Inicial',
-      audience: 'Software, impressora e primeiro rolo',
-      description: 'Implantação do sistema com uma Tomate MDK-022 e um rolo de etiquetas para começar.',
-      setupAmountCents: cents(env.planProSetupPrice),
-      amountCents: cents(env.planProMonthlyPrice),
+      audience: 'Software + impressora Tomate M22 + um rolo de etiquetas',
+      description: 'Implantação com impressora Tomate M22 e um rolo de etiquetas inicial.',
+      setupAmountCents: cents(990),
+      amountCents: cents(297),
       currency: 'BRL',
       interval: 'MONTH',
       highlighted: true,
@@ -69,7 +67,7 @@ export function getCommercialPlans(): CommercialPlan[] {
       maxAiAnalysesPerMonth: 1_000,
       maxDevices: 25,
       implementationItems: [
-        'Fornecimento da impressora Tomate MDK-022',
+        'Fornecimento da impressora Tomate M22',
         'Fornecimento de 1 rolo de etiquetas',
         'Configuração inicial da operação',
         'Cadastro estruturado da equipe',
@@ -79,8 +77,8 @@ export function getCommercialPlans(): CommercialPlan[] {
       features: [
         'Tudo do SKS Software',
         'Etiquetas sem limite mensal',
-        'Temperatura automatizada e alertas',
-        'Relatórios avançados e até 25 dispositivos',
+        'Registro manual de temperaturas e alertas',
+        'Planilhas de temperatura, checklists, auditorias e IA',
       ],
     },
   ];

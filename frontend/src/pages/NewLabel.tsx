@@ -172,7 +172,7 @@ const thawingOptions = [
   'Água corrente controlada',
 ];
 
-const meatOptions = ['Bovino', 'Frango', 'Suíno', 'Peixe'];
+const meatOptions = ['Bovino', 'Frango', 'Suíno', 'Peixe', 'Laticínio', 'Hortifrúti', 'Outro perecível'];
 
 const storageOptions = ['Resfriado', 'Congelado'];
 
@@ -182,7 +182,7 @@ const sampleShiftOptions = ['Almoço', 'Jantar', 'Ceia', 'Café da manhã', 'Lan
 
 const visibleBrandTypes: LabelType[] = ['REEMBALAGEM'];
 
-const hiddenProductSearchTypes: LabelType[] = ['AMOSTRAS'];
+const hiddenProductSearchTypes: LabelType[] = [];
 
 const hideConservationTypes: LabelType[] = ['PRODUTO_QUIMICO'];
 
@@ -225,6 +225,8 @@ export function NewLabel() {
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [search, setSearch] = useState('');
   const [created, setCreated] = useState<Label | null>(null);
+  const [copies, setCopies] = useState(1);
+  const [savingSample, setSavingSample] = useState(false);
   const [error, setError] = useState('');
   const [catalogError, setCatalogError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -337,7 +339,7 @@ export function NewLabel() {
   const productOptions = useMemo(() => {
     const q = search.trim().toLowerCase();
 
-    const activeProducts = products.filter((product) => product.active !== false);
+    const activeProducts = products.filter((product) => product.active !== false && (form.type !== 'AMOSTRAS' || product.category.toUpperCase() === 'AMOSTRAS'));
 
     if (!q) {
       return activeProducts.slice(0, 20);
@@ -350,7 +352,7 @@ export function NewLabel() {
           .includes(q)
       )
       .slice(0, 14);
-  }, [products, search]);
+  }, [products, search, form.type]);
 
   const selectedProduct = products.find((product) => product.id === form.productId);
 
@@ -433,6 +435,23 @@ export function NewLabel() {
     setShowProductOptions(false);
   }
 
+  async function saveSampleToCatalog() {
+    const name = form.productName.trim();
+    if (!name || name.length < 2) { setError('Digite o nome do prato antes de cadastrá-lo.'); return; }
+    const exists = products.some((product) => product.category.toUpperCase() === 'AMOSTRAS' && product.name.toLocaleLowerCase('pt-BR') === name.toLocaleLowerCase('pt-BR'));
+    if (exists) { setError('Este prato já está no catálogo. Selecione-o na lista.'); return; }
+    setSavingSample(true); setError('');
+    try {
+      const createdProduct = await api<Product>('/api/products', { method: 'POST', body: JSON.stringify({
+        name, category: 'AMOSTRAS', defaultMode: 'REFRIGERADO', keywords: 'prato preparado amostra',
+      }) });
+      setProducts((list) => [...list, createdProduct]);
+      pickProduct(createdProduct);
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Não foi possível cadastrar o prato. Peça acesso ao gestor.');
+    } finally { setSavingSample(false); }
+  }
+
   function clearProduct() {
     setForm((old) => ({
       ...old,
@@ -483,7 +502,8 @@ export function NewLabel() {
     setCreated(null);
     setError('');
     setShowAdditionalFields(false);
-    setShowProductOptions(type !== 'AMOSTRAS');
+    setShowProductOptions(true);
+    setCopies(1);
     setShowTypeOptions(false);
   }
 
@@ -627,7 +647,7 @@ export function NewLabel() {
   }
 
   function printNow(id: string) {
-    navigate(`/imprimir-folha?items=${encodeURIComponent(`${id}:1`)}`);
+    navigate(`/imprimir-folha?items=${encodeURIComponent(`${id}:${copies}`)}`);
   }
 
   async function sharePdf(label: Label) {
@@ -636,7 +656,7 @@ export function NewLabel() {
 
     try {
       const token = getToken();
-      const result = await shareOrOpenPdfFromUrl(`${API_URL}/api/labels/${label.id}/pdf`, {
+      const result = await shareOrOpenPdfFromUrl(`${API_URL}/api/labels/${label.id}/pdf?copies=${copies}`, {
         token,
         fileName: `etiqueta-${label.productName || 'produto'}.pdf`,
         title: `Etiqueta - ${label.productName}`,
@@ -762,18 +782,12 @@ export function NewLabel() {
             />
 
             {isSampleLabel && (
-              <Input
-                label="Produto da amostra"
-                value={form.productName}
-                onChange={(value) =>
-                  setForm((old) => ({
-                    ...old,
-                    productName: value,
-                  }))
-                }
-                required
-                placeholder="Ex.: salada, arroz, feijão, molho..."
-              />
+              <div className="md:col-span-2 rounded-2xl border border-safe-green/20 bg-safe-soft/40 p-4">
+                <p className="text-sm font-semibold">Digite o nome do prato acima para buscar no catálogo. Depois de cadastrar uma vez, ele aparecerá automaticamente nas próximas coletas.</p>
+                <button type="button" disabled={savingSample || !form.productName.trim() || Boolean(form.productId)} onClick={() => void saveSampleToCatalog()} className="mt-3 rounded-xl bg-safe-dark px-4 py-2 text-sm font-black text-white disabled:opacity-50">
+                  {savingSample ? 'Salvando prato...' : 'Cadastrar este prato para próximas amostras'}
+                </button>
+              </div>
             )}
 
             <ResponsibleFields
@@ -839,6 +853,10 @@ export function NewLabel() {
             </p>
           )}
 
+          <div className="mt-5 max-w-xs">
+            <label className="text-sm font-black text-slate-700" htmlFor="label-copies">Número de cópias (1 a 30)</label>
+            <input id="label-copies" type="number" min={1} max={30} step={1} value={copies} onChange={(event) => setCopies(Math.min(30, Math.max(1, Number(event.target.value) || 1)))} className="input-base mt-2" />
+          </div>
           <button
             disabled={loading}
             className="mt-6 flex w-full items-center justify-center gap-2 rounded-2xl bg-safe-green px-5 py-4 text-sm font-black text-white shadow-lg shadow-emerald-200 disabled:opacity-60"
@@ -965,7 +983,7 @@ export function NewLabel() {
               </p>
 
               <p className="mt-1 text-sm text-emerald-700">
-                Agora você pode compartilhar com a impressora do celular ou abrir o PDF.
+                {copies} {copies === 1 ? 'cópia pronta' : 'cópias prontas'} para compartilhar ou imprimir.
               </p>
 
               <button
@@ -1025,7 +1043,7 @@ function ProductSearch({
   return (
     <div className="md:col-span-2">
       <label className="text-sm font-black text-slate-700 dark:text-slate-200">
-        Produto/produção
+        {form.type === 'AMOSTRAS' ? 'Prato da amostra (buscar ou cadastrar)' : 'Produto/produção'}
       </label>
 
       <div
@@ -1051,7 +1069,7 @@ function ProductSearch({
                 productId: '',
               }));
             }}
-            placeholder="Clique ou digite para buscar um produto..."
+            placeholder={form.type === 'AMOSTRAS' ? 'Ex.: arroz, feijão, purê...' : 'Clique ou digite para buscar um produto...'}
             className="w-full bg-transparent text-sm font-semibold outline-none dark:text-white"
           />
 
@@ -1181,20 +1199,10 @@ function OpenedAtField({
         {labelBaseDateName(form.type)}
       </label>
 
-      <div className="mt-2 flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 dark:border-white/10 dark:bg-[#151515]">
-        <CalendarDays size={18} className="text-slate-400" />
-
-        <input
-          type="datetime-local"
-          value={form.openedAt}
-          onChange={(event) =>
-            setForm((old) => ({
-              ...old,
-              openedAt: event.target.value,
-            }))
-          }
-          className="w-full bg-transparent text-sm font-semibold outline-none dark:text-white"
-        />
+      <div className="mt-2 flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-3 py-1 dark:border-white/10 dark:bg-[#151515]">
+        <CalendarDays size={18} className="shrink-0 text-slate-400" />
+        <div className="min-w-0 flex-1"><DateField required value={form.openedAt.split('T')[0]} onChange={(value) => setForm((old) => ({ ...old, openedAt: `${value}T${old.openedAt.split('T')[1] || '00:00'}` }))} /></div>
+        <input required aria-label="Horário" type="time" value={form.openedAt.split('T')[1] || '00:00'} onChange={(event) => setForm((old) => ({ ...old, openedAt: `${old.openedAt.split('T')[0]}T${event.target.value}` }))} className="w-28 min-w-0 bg-transparent text-base font-semibold outline-none" />
       </div>
     </div>
   );
@@ -1527,9 +1535,9 @@ function SpecificFields({
 
   if (type === 'ARMAZENAMENTO_CARNES') {
     return (
-      <FieldBox title="Dados de armazenamento de carnes">
+      <FieldBox title="Dados de armazenamento de perecíveis">
         <OptionGroup
-          label="Tipo"
+          label="Tipo de perecível"
           options={meatOptions}
           value={extra.meatType}
           onChange={(value) =>
@@ -1715,16 +1723,40 @@ function Input({
         {label}
       </label>
 
-      <input
+      {type === 'date' ? (
+        <DateField value={value} onChange={onChange} required={required} />
+      ) : <input
         required={required}
         type={type}
         value={value}
         placeholder={placeholder}
         onChange={(event) => onChange(event.target.value)}
         className="mt-2 w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-semibold outline-none transition focus:border-safe-green focus:bg-white dark:border-white/10 dark:bg-[#151515] dark:text-white"
-      />
+      />}
     </div>
   );
+}
+
+function DateField({ value, onChange, required = false }: { value: string; onChange: (value: string) => void; required?: boolean }) {
+  const formatted = /^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value.slice(8, 10)}/${value.slice(5, 7)}/${value.slice(0, 4)}` : '';
+  const [draft, setDraft] = useState(formatted);
+  useEffect(() => { setDraft(formatted); }, [formatted]);
+  function update(raw: string) {
+    const digits = raw.replace(/\D/g, '').slice(0, 8);
+    const mask = [digits.slice(0, 2), digits.slice(2, 4), digits.slice(4)].filter(Boolean).join('/');
+    setDraft(mask);
+    if (!digits) { onChange(''); return; }
+    if (digits.length === 8) {
+      const day = Number(digits.slice(0,2));
+      const month = Number(digits.slice(2,4));
+      const year = Number(digits.slice(4));
+      const check = new Date(Date.UTC(year, month - 1, day));
+      if (year >= 1900 && check.getUTCFullYear() === year && check.getUTCMonth() === month-1 && check.getUTCDate() === day) {
+        onChange(`${digits.slice(4)}-${digits.slice(2,4)}-${digits.slice(0,2)}`);
+      }
+    }
+  }
+  return <input required={required} type="text" inputMode="numeric" placeholder="dd/mm/aaaa" pattern="\d{2}/\d{2}/\d{4}" title="Informe a data no formato dd/mm/aaaa" value={draft} onChange={(event) => update(event.target.value)} className="mt-2 w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-base font-semibold outline-none focus:border-safe-green" />;
 }
 
 function SelectTextField({

@@ -28,6 +28,7 @@ model Restaurant {
   products             Product[]
   labels               Label[]
   documents            Document[]
+  documentBlobs        DocumentBlob[]
   temperaturePoints    TemperaturePoint[]
   temperatureDevices   TemperatureDevice[]
   temperatureReadings  TemperatureReading[]
@@ -184,12 +185,25 @@ model Document {
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
+  blob       DocumentBlob?
   restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
   uploadedBy User       @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
 
   @@index([restaurantId, status])
   @@index([restaurantId, expiresAt])
   @@index([category])
+}
+
+// Pequenos anexos protegidos no PostgreSQL quando S3 não está configurado.
+model DocumentBlob {
+  documentId String @id
+  restaurantId String
+  content Bytes
+  createdAt DateTime @default(now())
+
+  document Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  @@index([restaurantId])
 }
 
 model TemperaturePoint {

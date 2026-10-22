@@ -165,14 +165,7 @@ export function Reports() {
             </p>
           )}
         </div>
-        <div className="rounded-[28px] border border-emerald-200 bg-emerald-50 p-6 shadow-sm">
-          <h2 className="text-xl font-black text-emerald-950">Segurança e continuidade</h2>
-          <p className="mt-3 text-sm font-semibold leading-6 text-emerald-900">
-            O sistema separa os dados por estabelecimento, protege as rotas por autenticação
-            e registra alterações relevantes. A cópia independente complementa os backups
-            automáticos e a recuperação pontual que devem permanecer ativados no provedor do PostgreSQL.
-          </p>
-        </div>
+
       </section>
 
       <section className="grid gap-6 lg:grid-cols-[420px_1fr]">
@@ -221,20 +214,6 @@ export function Reports() {
             </p>
           )}
         </form>
-
-        <div className="rounded-[28px] border bg-white p-6 shadow-sm">
-          <h2 className="text-xl font-black">Modelos separados por controle</h2>
-          <p className="mt-3 text-sm font-medium leading-6 text-slate-500">
-            Cada download usa as mesmas colunas dos modelos operacionais aprovados:
-            recebimento, equipamentos, preparo, óleo de fritura, alimento pronto,
-            alimento refrigerado, distribuição, manutenção, higienização e
-            treinamento.
-          </p>
-          <div className="mt-5 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm font-semibold leading-6 text-emerald-900">
-            O período selecionado acima é reaproveitado. O arquivo é independente do
-            dossiê em PDF e pode ser aberto no Excel, LibreOffice ou Google Planilhas.
-          </div>
-        </div>
       </section>
     </div>
   );

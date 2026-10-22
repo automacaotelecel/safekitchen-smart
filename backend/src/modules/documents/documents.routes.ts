@@ -50,8 +50,9 @@ function safeFileName(value: string) {
 
 router.get('/storage', (_req, res) => {
   return ok(res, {
-    enabled: env.storageEnabled,
-    maxDocumentBytes: env.maxDocumentBytes,
+    enabled: true,
+    mode: env.storageEnabled ? 'S3' : 'DATABASE',
+    maxDocumentBytes: env.storageEnabled ? env.maxDocumentBytes : Math.min(env.maxDocumentBytes, 3 * 1024 * 1024),
   });
 });
 
@@ -110,6 +111,40 @@ router.get('/', async (req, res) => {
   });
 
   return ok(res, documents);
+});
+
+// Upload de até 3 MB no banco: não depende do disco efêmero do Render.
+// Não aceita URL livre, restringe tipo/tamanho e vincula sempre ao tenant autenticado.
+const INLINE_LIMIT = 3 * 1024 * 1024;
+const inlineUploadSchema = documentSchema.omit({ storageKey: true, externalUrl: true, sizeBytes: true, mimeType: true, fileName: true }).extend({
+  fileName: z.string().trim().min(1).max(220),
+  mimeType: z.enum(['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'text/plain']),
+  contentBase64: z.string().min(4).max(Math.ceil(INLINE_LIMIT * 4 / 3) + 32),
+});
+
+router.post('/upload-inline', async (req, res) => {
+  if (!req.user) return fail(res, 'Não autenticado.', 401);
+  const parsed = inlineUploadSchema.safeParse(req.body);
+  if (!parsed.success) return fail(res, 'Anexo inválido. Envie PDF, imagem ou texto de até 3 MB.', 422, parsed.error.flatten());
+  const encoded = parsed.data.contentBase64;
+  if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded)) return fail(res, 'Conteúdo de arquivo inválido.', 422);
+  const bytes = Buffer.from(encoded, 'base64');
+  if (!bytes.length || bytes.length > Math.min(env.maxDocumentBytes, INLINE_LIMIT)) return fail(res, 'Arquivo acima do limite permitido.', 413);
+  const { contentBase64: _data, ...metadata } = parsed.data;
+  const document = await prisma.$transaction(async (tx) => {
+    const created = await tx.document.create({ data: {
+      restaurantId: req.user!.restaurantId, uploadedById: req.user!.userId,
+      name: metadata.name, category: metadata.category,
+      fileName: metadata.fileName, mimeType: metadata.mimeType, sizeBytes: bytes.length,
+      issuedAt: metadata.issuedAt ? new Date(metadata.issuedAt) : null,
+      expiresAt: metadata.expiresAt ? new Date(metadata.expiresAt) : null,
+      reminderDays: metadata.reminderDays, notes: metadata.notes || null,
+    } });
+    await tx.documentBlob.create({ data: { documentId: created.id, restaurantId: req.user!.restaurantId, content: bytes } });
+    return created;
+  });
+  await recordAudit({ restaurantId: req.user.restaurantId, userId: req.user.userId, action: 'CREATE', entity: 'Document', entityId: document.id });
+  return ok(res, document, 201);
 });
 
 router.post('/upload-url', async (req, res) => {
@@ -200,11 +235,27 @@ router.get('/:id/download-url', async (req, res) => {
 
   if (!document) return fail(res, 'Documento não encontrado.', 404);
   if (document.externalUrl) return ok(res, { url: document.externalUrl });
-  if (!document.storageKey) return fail(res, 'Documento sem arquivo vinculado.', 404);
+  if (!document.storageKey) {
+    const blob = await prisma.documentBlob.findUnique({ where: { documentId: document.id } });
+    if (blob && blob.restaurantId === req.user.restaurantId) return ok(res, { inline: true, mimeType: document.mimeType, fileName: document.fileName });
+    return fail(res, 'Documento sem arquivo vinculado.', 404);
+  }
 
   return ok(res, {
     url: await createDocumentDownloadUrl(document.storageKey),
   });
+});
+
+router.get('/:id/content', async (req, res) => {
+  if (!req.user) return fail(res, 'Não autenticado.', 401);
+  const record = await prisma.document.findFirst({ where: { id: String(req.params.id), restaurantId: req.user.restaurantId, status: 'ACTIVE' }, select: { mimeType: true, fileName: true, blob: { select: { content: true } } } });
+  if (!record?.blob) return fail(res, 'Anexo não encontrado.', 404);
+  const mimeType = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'text/plain'].includes(record.mimeType || '') ? record.mimeType! : 'application/octet-stream';
+  res.setHeader('Content-Type', mimeType);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Content-Disposition', `attachment; filename="${safeFileName(record.fileName || 'anexo')}"`);
+  res.setHeader('Cache-Control', 'private, no-store');
+  return res.send(Buffer.from(record.blob.content));
 });
 
 router.patch('/:id', async (req, res) => {

@@ -30,6 +30,7 @@ const auditSchema = z.object({
   occurredAt: z.string().datetime(),
   responsibleName: z.string().trim().min(2).max(120),
   jurisdiction: z.enum(['BR', 'SP']).default('BR'),
+  includeFuture: z.boolean().optional().default(false),
   notes: z.string().trim().max(2000).optional().nullable(),
   answers: z.array(answerSchema).min(1),
 });
@@ -37,18 +38,19 @@ const auditSchema = z.object({
 router.get('/template', async (req, res) => {
   const jurisdiction = String(req.query.jurisdiction || 'BR') === 'SP' ? 'SP' : 'BR';
   const isSaoPaulo = jurisdiction === 'SP';
+  const includeFuture = isSaoPaulo && String(req.query.includeFuture || '') === '1';
 
   return ok(res, {
     id: isSaoPaulo ? 'RDC216_SP_V2' : 'RDC216_V2',
     name: isSaoPaulo
       ? 'Checklist de auditoria - RDC 216 + legislação de São Paulo'
       : 'Checklist de auditoria - RDC Anvisa nº 216/2004',
-    version: '2026-08-14',
+    version: '2026-10-22',
     jurisdiction,
     disclaimer:
       'Ferramenta de apoio à auditoria interna. A avaliação deve ser validada pelo responsável técnico e considerar regras estaduais e municipais aplicáveis.',
-    sources: sourcesForJurisdiction(jurisdiction),
-    items: checklistForJurisdiction(jurisdiction),
+    sources: sourcesForJurisdiction(jurisdiction).filter((source) => includeFuture || source.status === 'ACTIVE'),
+    items: checklistForJurisdiction(jurisdiction).filter((item) => includeFuture || item.id !== 'SP_TRN_01'),
   });
 });
 
@@ -76,7 +78,7 @@ router.post('/', async (req, res) => {
     return fail(res, 'Dados inválidos.', 422, parsed.error.flatten());
   }
 
-  const checklist = checklistForJurisdiction(parsed.data.jurisdiction);
+  const checklist = checklistForJurisdiction(parsed.data.jurisdiction).filter((item) => parsed.data.includeFuture || item.id !== 'SP_TRN_01');
   const validIds = new Set(checklist.map((item) => item.id));
   const uniqueIds = new Set(parsed.data.answers.map((answer) => answer.itemId));
 
@@ -128,16 +130,15 @@ router.post('/', async (req, res) => {
       data: {
         templateId:
           parsed.data.jurisdiction === 'SP' ? 'RDC216_SP_V2' : 'RDC216_V2',
-        templateVersion: '2026-08-14',
+        templateVersion: '2026-10-22',
+        includeFuture: parsed.data.includeFuture,
         jurisdiction: parsed.data.jurisdiction,
         score,
         conform,
         nonConform,
         notApplicable: parsed.data.answers.length - evaluated.length,
         total: parsed.data.answers.length,
-        sourceIds: sourcesForJurisdiction(parsed.data.jurisdiction).map(
-          (source) => source.id
-        ),
+        sourceIds: sourcesForJurisdiction(parsed.data.jurisdiction).filter((source) => parsed.data.includeFuture || source.status === 'ACTIVE').map((source) => source.id),
         answers: parsed.data.answers,
       } as Prisma.InputJsonValue,
     },
@@ -160,6 +161,30 @@ router.post('/', async (req, res) => {
   });
 
   return ok(res, record, 201);
+});
+
+function csvCell(value: unknown) {
+  const text = String(value ?? '');
+  const safe = (/^\s*[=+@-]/.test(text) && !/^-?\d+(?:[.,]\d+)?$/.test(text.trim()) ? "'" : '') + text.replace(/"/g, '""');
+  return `"${safe}"`;
+}
+
+router.get('/:id/report', async (req, res) => {
+  if (!req.user) return fail(res, 'Não autenticado.', 401);
+  const record = await prisma.complianceRecord.findFirst({ where: { id: String(req.params.id), restaurantId: req.user.restaurantId, type: 'AUDIT', status: 'ACTIVE' } });
+  if (!record) return fail(res, 'Auditoria não encontrada.', 404);
+  const data = record.data as { jurisdiction?: string; answers?: Array<{ itemId: string; result: string; notes?: string; evidenceFileName?: string; evidenceDocumentId?: string }> } | null;
+  const jurisdiction = data?.jurisdiction === 'SP' ? 'SP' : 'BR';
+  const checklist = new Map(checklistForJurisdiction(jurisdiction).map((item) => [item.id, item]));
+  const headings = ['Auditoria', 'Data', 'Responsável', 'Seção', 'Referência', 'Critério avaliado', 'Resultado', 'Observações', 'Evidência', 'Código evidência'];
+  const rows = (data?.answers || []).map((answer) => {
+    const item = checklist.get(answer.itemId);
+    return [record.subject, record.occurredAt.toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }), record.responsibleName,
+      item?.section, item?.reference, item?.requirement, answer.result === 'NON_CONFORM' ? 'NÃO CONFORME' : answer.result === 'CONFORM' ? 'CONFORME' : 'NÃO APLICÁVEL', answer.notes, answer.evidenceFileName, answer.evidenceDocumentId];
+  });
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="auditoria-${record.id}.csv"`);
+  return res.send('\ufeff' + [headings, ...rows].map((cells) => cells.map(csvCell).join(';')).join('\r\n'));
 });
 
 router.delete('/:id', async (req, res) => {

@@ -18,8 +18,8 @@ export const labelTypes: { value: LabelType; label: string; description: string 
   },
   {
     value: 'ARMAZENAMENTO_CARNES',
-    label: 'Armazenamento de carnes',
-    description: 'Tipo, fornecedor, lote, MAPA/SIF, validade e armazenamento.'
+    label: 'Armazenamento de perecíveis',
+    description: 'Perecíveis, fornecedor, lote, procedência, validade e conservação.'
   },
   {
     value: 'REEMBALAGEM',

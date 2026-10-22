@@ -33,6 +33,7 @@ const categories = [
 
 const readingSchema = z.object({
   pointId: z.string().optional().nullable(),
+  deviceId: z.string().optional().nullable(),
   category: z.enum(categories),
   subject: z.string().trim().min(2).max(160),
   temperatureC: z.number().min(-100).max(400),
@@ -56,7 +57,7 @@ const deviceSchema = z.object({
   name: z.string().trim().min(2).max(120),
   pointId: z.string().optional().nullable(),
   externalId: z.string().trim().max(160).optional().nullable(),
-  protocol: z.enum(['API', 'WIFI', 'BLE_GATEWAY', 'MQTT']).default('API'),
+  protocol: z.enum(['MANUAL', 'API', 'WIFI', 'BLE_GATEWAY', 'MQTT']).default('MANUAL'),
 });
 
 function hashApiKey(value: string) {
@@ -96,7 +97,7 @@ router.post('/ingest/:deviceId', async (req, res) => {
   if (!rawKey) return fail(res, 'Chave do dispositivo não enviada.', 401);
 
   const parsed = readingSchema
-    .omit({ pointId: true, responsibleName: true })
+    .omit({ pointId: true, deviceId: true, responsibleName: true })
     .safeParse(req.body);
 
   if (!parsed.success) return fail(res, 'Leitura inválida.', 422, parsed.error.flatten());
@@ -270,6 +271,15 @@ router.patch('/points/:id', requireRole('ADMIN', 'MANAGER'), async (req, res) =>
   return ok(res, updated);
 });
 
+router.delete('/points/:id', requireRole('ADMIN', 'MANAGER'), async (req, res) => {
+  if (!req.user) return fail(res, 'Não autenticado.', 401);
+  const point = await prisma.temperaturePoint.findFirst({ where: { id: String(req.params.id), restaurantId: req.user.restaurantId } });
+  if (!point) return fail(res, 'Ponto não encontrado.', 404);
+  await prisma.temperaturePoint.update({ where: { id: point.id }, data: { active: false } });
+  await recordAudit({ restaurantId: req.user.restaurantId, userId: req.user.userId, action: 'ARCHIVE', entity: 'TemperaturePoint', entityId: point.id });
+  return ok(res, { archived: true });
+});
+
 router.get('/readings', async (req, res) => {
   if (!req.user) return fail(res, 'Não autenticado.', 401);
 
@@ -334,11 +344,19 @@ router.post('/readings', async (req, res) => {
     return fail(res, 'Ponto de medição inválido.', 422);
   }
 
+  const device = parsed.data.deviceId ? await prisma.temperatureDevice.findFirst({
+    where: { id: parsed.data.deviceId, restaurantId: req.user.restaurantId, active: true },
+  }) : null;
+  if (parsed.data.deviceId && (!device || (device.pointId && device.pointId !== point?.id))) {
+    return fail(res, 'Equipamento inválido ou vinculado a outro ponto.', 422);
+  }
+
   const reading = await prisma.temperatureReading.create({
     data: {
       restaurantId: req.user.restaurantId,
       createdById: req.user.userId,
       pointId: point?.id || null,
+      deviceId: device?.id || null,
       category: parsed.data.category,
       subject: parsed.data.subject,
       temperatureC: parsed.data.temperatureC,
@@ -374,7 +392,36 @@ router.post('/readings', async (req, res) => {
   return ok(res, reading, 201);
 });
 
-router.get('/devices', requireRole('ADMIN', 'MANAGER'), async (req, res) => {
+function csvCell(value: unknown) {
+  const text = String(value ?? '');
+  const safe = (/^\s*[=+@-]/.test(text) && !/^-?\d+(?:[.,]\d+)?$/.test(text.trim()) ? "'" : '') + text.replace(/"/g, '""');
+  return `"${safe}"`;
+}
+
+router.get('/export', async (req, res) => {
+  if (!req.user) return fail(res, 'Não autenticado.', 401);
+  const start = String(req.query.from || '');
+  const end = String(req.query.to || '');
+  const kind = String(req.query.kind || 'ALL');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || !/^\d{4}-\d{2}-\d{2}$/.test(end)) return fail(res, 'Informe um período válido.', 422);
+  const from = new Date(`${start}T00:00:00-03:00`);
+  const to = new Date(`${end}T23:59:59-03:00`);
+  if (from > to || to.getTime() - from.getTime() > 366 * 86400000) return fail(res, 'Selecione até 366 dias.', 422);
+  const category = categories.includes(kind as typeof categories[number]) ? kind : undefined;
+  const result = await prisma.temperatureReading.findMany({
+    where: { restaurantId: req.user.restaurantId, occurredAt: { gte: from, lte: to }, ...(category ? { category } : {}) },
+    include: { point: { select: { name: true } }, device: { select: { name: true } } },
+    orderBy: { occurredAt: 'asc' }, take: 10000,
+  });
+  const headers = ['Data/Hora', 'Tipo', 'Ponto', 'Equipamento', 'Alimento/Assunto', 'Temperatura °C', '2ª temperatura °C', '3ª temperatura °C', 'Responsável', 'Status', 'Observações'];
+  const rows = result.map((r) => [r.occurredAt.toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }), r.category, r.point?.name, r.device?.name, r.subject, r.temperatureC, r.secondaryTemperatureC, r.tertiaryTemperatureC, r.responsibleName, r.status, r.notes]);
+  const body = '\ufeff' + [headers, ...rows].map((cells) => cells.map(csvCell).join(';')).join('\r\n');
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="temperaturas-${start}-a-${end}.csv"`);
+  return res.send(body);
+});
+
+router.get('/devices', async (req, res) => {
   if (!req.user) return fail(res, 'Não autenticado.', 401);
 
   const devices = await prisma.temperatureDevice.findMany({
@@ -405,7 +452,7 @@ router.get('/devices', requireRole('ADMIN', 'MANAGER'), async (req, res) => {
   return ok(res, devices);
 });
 
-router.post('/devices', requireRole('ADMIN'), async (req, res) => {
+router.post('/devices', requireRole('ADMIN', 'MANAGER'), async (req, res) => {
   if (!req.user) return fail(res, 'Não autenticado.', 401);
 
   const parsed = deviceSchema.safeParse(req.body);
@@ -417,12 +464,12 @@ router.post('/devices', requireRole('ADMIN'), async (req, res) => {
   }
 
   try {
-    await assertDeviceQuota(req.user.restaurantId);
+    if (parsed.data.protocol !== 'MANUAL') await assertDeviceQuota(req.user.restaurantId);
   } catch (error) {
     return fail(res, error instanceof Error ? error.message : 'Limite do plano atingido.', 409);
   }
 
-  const apiKey = randomBytes(32).toString('hex');
+  const apiKey = parsed.data.protocol === 'MANUAL' ? null : randomBytes(32).toString('hex');
   const device = await prisma.temperatureDevice.create({
     data: {
       restaurantId: req.user.restaurantId,
@@ -430,7 +477,7 @@ router.post('/devices', requireRole('ADMIN'), async (req, res) => {
       name: parsed.data.name,
       externalId: parsed.data.externalId || null,
       protocol: parsed.data.protocol,
-      apiKeyHash: hashApiKey(apiKey),
+      apiKeyHash: apiKey ? hashApiKey(apiKey) : null,
     },
     select: {
       id: true,
@@ -457,7 +504,7 @@ router.post('/devices', requireRole('ADMIN'), async (req, res) => {
       device,
       apiKey,
       ingestPath: `/api/temperature/ingest/${device.id}`,
-      warning: 'Guarde a chave agora. Ela não será exibida novamente.',
+      warning: apiKey ? 'Guarde a chave agora. Ela não será exibida novamente.' : 'Equipamento manual cadastrado.',
     },
     201
   );

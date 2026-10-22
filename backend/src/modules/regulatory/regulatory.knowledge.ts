@@ -27,7 +27,7 @@ export const regulatorySources: RegulatorySource[] = [
     jurisdiction: 'BR',
     status: 'ACTIVE',
     effectiveFrom: '2004-09-15',
-    url: 'https://www.gov.br/anvisa/pt-br/arquivos-noticias-anvisa/811json-file-1',
+    url: 'https://anvisalegis.datalegis.net/action/ActionDatalegis.php?acao=abrirTextoAto&codTipo=&cod_menu=1696&cod_modulo=134&desItem=&desItemFim=&numeroAto=00000216&orgao=RDC%2FDC%2FANVISA%2FMS&pesquisa=true&seqAto=000&tipo=RDC&valorAno=2004',
   },
   {
     id: 'CVS_5_2013',
@@ -36,7 +36,7 @@ export const regulatorySources: RegulatorySource[] = [
     jurisdiction: 'SP',
     status: 'ACTIVE',
     effectiveFrom: '2013-04-19',
-    effectiveUntil: '2026-10-03',
+    effectiveUntil: '2027-01-31',
     url: 'https://cvs.saude.sp.gov.br/up/PORTARIA%20CVS-5_090413.pdf',
   },
   {
@@ -45,8 +45,8 @@ export const regulatorySources: RegulatorySource[] = [
     authority: 'Centro de Vigilância Sanitária do Estado de São Paulo',
     jurisdiction: 'SP',
     status: 'FUTURE',
-    effectiveFrom: '2026-10-04',
-    url: 'https://www.doe.sp.gov.br/executivo/secretaria-da-saude/portaria-cvs-n-3-de-3-de-julho-de-2026-20260703113712132141965199',
+    effectiveFrom: '2027-02-01',
+    url: 'https://www.doe.sp.gov.br/executivo/secretaria-da-saude/portaria-cvs-n-03-de-3-de-julho-de-2026-20260925113712132142158476',
   },
 ];
 
@@ -91,7 +91,52 @@ export const regulatoryKnowledge = [
     sourceId: 'CVS_3_2026',
     keywords: ['cvs 3', 'cvs 5', 'são paulo', 'sp', 'vigência', 'transição'],
     text:
-      'Em São Paulo, a Portaria CVS nº 3/2026 foi publicada em julho de 2026 e prevê início de vigência 90 dias após a publicação. Até a entrada em vigor, a operação deve observar a norma estadual vigente e preparar a atualização dos procedimentos para a nova regra. Requisitos municipais também podem ser aplicáveis.',
+      'Em São Paulo, a Portaria CVS 3/2026, republicada em 28/09/2026, tem vigência geral adiada pela Portaria CVS 9/2026 para 01/02/2027. A CVS 5/2013 permanece vigente até 31/01/2027. A RDC 216/2004 é a referência nacional; a CVS 3/2026 deve ser usada para planejamento de adequação, e não como obrigação já vigente. Verificar norma municipal e requisitos transitórios específicos.',
+  },
+  {
+    id: 'CVS5_FOOD_STORAGE', sourceId: 'CVS_5_2013',
+    keywords: ['armazenamento', 'geladeira', 'freezer', 'refrigeração', 'refrigerado', 'perecível', 'congelado', 'validade', 'vencimento', 'prazo', 'duração', 'produto aberto'],
+    text: 'No Estado de São Paulo, a CVS 5/2013 dispõe sobre recepção, armazenamento, conservação, manipulação e identificação dos alimentos. O prazo de validade deve considerar origem, fabricante, etapa de processamento, temperatura e vida útil técnica; a abertura, fracionamento ou preparação exigem novo controle e identificação. Não se deve inventar prazo universal sem enquadramento do alimento e condições de conservação. A CVS 3/2026 servirá como referência futura a partir de 01/02/2027.',
+  },
+  {
+    id: 'CVS5_TEMPERATURE', sourceId: 'CVS_5_2013',
+    keywords: ['temperatura', 'termômetro', 'quente', 'frio', 'resfriamento', 'descongelar', 'câmara fria', 'controle'],
+    text: 'A CVS 5/2013 exige controles de tempo e temperatura nas etapas pertinentes aos alimentos. Registre hora, equipamento ou alimento, valor observado, responsável, limites estabelecidos e ação corretiva quando a temperatura estiver fora do padrão validado. Não atribua um valor numérico a um artigo da norma sem consulta ao texto oficial.',
+  },
+  {
+    id: 'CVS5_MANIPULATORS', sourceId: 'CVS_5_2013',
+    keywords: ['manipulador', 'funcionário', 'higiene', 'mãos', 'uniforme', 'saúde', 'treinamento', 'cabelo', 'epi'],
+    text: 'A CVS 5/2013 disciplina saúde e higiene dos manipuladores, comportamento, vestimenta e capacitação em Boas Práticas. Avaliar treinamento, documentação e aplicação no estabelecimento; observar também RDC 216 e normas locais.',
+  },
+  {
+    id: 'CVS5_LABELS', sourceId: 'CVS_5_2013',
+    keywords: ['etiqueta', 'identificação', 'rotulagem', 'abrir', 'aberto', 'fracionamento', 'amostra', 'coleta', 'preparo', 'preparado'],
+    text: 'A identificação dos alimentos durante o preparo, armazenamento e distribuição deve permitir rastrear nome, datas pertinentes, validade, conservação e responsável quando aplicável. O texto oficial e os POPs técnicos devem orientar o formulário e a validade de cada categoria.',
+  },
+  {
+    id: 'CVS5_DOCUMENTS', sourceId: 'CVS_5_2013',
+    keywords: ['auditoria', 'fiscalização', 'documento', 'registro', 'manual', 'pop', 'licença', 'comprovar'],
+    text: 'A CVS 5/2013 prevê Boas Práticas com documentação e registros pertinentes. Manuais, POPs, monitoramentos, evidências de higienização, temperatura, manutenção e ações corretivas sustentam a inspeção. O responsável técnico valida periodicidade, critérios e enquadramento.',
+  },
+  {
+    id: 'CVS3_TRANSITION', sourceId: 'CVS_3_2026',
+    keywords: ['nova regra', 'novidade', 'mudança', 'alteração', 'cvs3', 'cvs 3', '2027', 'vigência', 'transição', 'adequação'],
+    text: 'O texto da CVS 3/2026 foi republicado no Diário Oficial do Estado de São Paulo em 28/09/2026. A CVS 9/2026 adiou a entrada em vigor para 01/02/2027 e a revogação da CVS 5/2013 para essa data. A norma inclui orientações atualizadas de higiene, gestão e operação. Sempre identifique que as novas disposições são futuras e nunca as confunda com obrigações atuais.',
+  },
+  {
+    id: 'CVS3_VALIDITY', sourceId: 'CVS_3_2026',
+    keywords: ['validade', 'vida útil', 'produto', 'preparo', 'reembalagem', 'conservação', 'produto aberto', 'vencimento', 'prazo'],
+    text: 'Para preparar a adaptação à CVS 3/2026, reavaliar a validação da vida útil dos alimentos, a cadeia de frio, o fracionamento e a rastreabilidade por categoria. A CVS 3/2026 é futura até 01/02/2027; seus critérios não devem ser aplicados como prazo sanitário obrigatório antes da vigência. O prazo de um produto específico depende de categoria, processo e temperatura, e deve ser confirmado no texto oficial, ficha técnica e pelo RT.',
+  },
+  {
+    id: 'RDC216_PEST', sourceId: 'RDC_216_2004',
+    keywords: ['pragas', 'ratos', 'insetos', 'dedetização', 'vetores', 'controle integrado'],
+    text: 'A RDC 216 aborda o controle integrado de vetores e pragas urbanas, medidas preventivas e monitoramento e registros de serviços especializados quando aplicáveis. O responsável técnico deve orientar medidas corretivas.',
+  },
+  {
+    id: 'RDC216_WATER', sourceId: 'RDC_216_2004',
+    keywords: ['água', 'caixa', 'reservatório', 'potabilidade', 'limpeza', 'laudo'],
+    text: 'A RDC 216 prevê água potável e conservação e higienização do reservatório. É necessário registrar a execução e manter evidências das análises de potabilidade quando exigidas.',
   },
 ];
 

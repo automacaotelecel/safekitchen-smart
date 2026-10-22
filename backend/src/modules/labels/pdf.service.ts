@@ -58,7 +58,7 @@ function brDateTime(value?: Date | string | null) {
 
 function labelDateTitle(type?: string | null) {
   const names: Record<string, string> = {
-    PRODUTO_ABERTO: 'Abertura',
+    PRODUTO_ABERTO: 'Data de abertura',
     PRODUCAO: 'Produção',
     DESCONGELAMENTO_DESSALGUE: 'Início',
     ARMAZENAMENTO_CARNES: 'Recebimento',
@@ -75,7 +75,7 @@ function labelTypeName(type?: string | null) {
     PRODUTO_ABERTO: 'Produto aberto',
     PRODUCAO: 'Produção',
     DESCONGELAMENTO_DESSALGUE: 'Descongelamento / dessalgue',
-    ARMAZENAMENTO_CARNES: 'Armazenamento de carnes',
+    ARMAZENAMENTO_CARNES: 'Armazenamento de perecíveis',
     REEMBALAGEM: 'Reembalagem',
     AMOSTRAS: 'Amostra',
     NAO_CONFORME: 'Não conforme',
@@ -172,7 +172,7 @@ function collectRows(label: LabelLike) {
   }
 
   if (label.type === 'ARMAZENAMENTO_CARNES') {
-    push('Tipo de carne', extra.meatType);
+    push('Tipo de alimento', extra.meatType);
     push('MAPA / SIF', extra.mapaSif);
     push('Recebimento', asText(extra.receiptDate) ? brDate(asText(extra.receiptDate)) : brDateTime(label.openedAt));
     push('Temperatura', temperature(extra.receivingTemperatureC));
@@ -260,11 +260,11 @@ function drawThermalLabel(doc: PDFKit.PDFDocument, label: LabelLike) {
   const nonConforming = label.type === 'NAO_CONFORME';
   doc.font('Helvetica-Bold').fontSize(nonConforming ? 13.5 : 6.5).fillColor('#000000')
     .text(labelTypeName(label.type).toUpperCase(), margin + 4, margin + (nonConforming ? 1 : 2), {
-      width: leftWidth - 8, align: 'center', lineBreak: false, ellipsis: true,
+      width: leftWidth - 8, align: 'left', lineBreak: false, ellipsis: true,
     });
   doc.font('Helvetica-Bold').fontSize(nonConforming ? 9 : 11.5)
     .text(label.productName || 'PRODUTO', margin + 4, margin + (nonConforming ? 17 : 12), {
-      width: leftWidth - 8, align: 'center', lineBreak: false, ellipsis: true,
+      width: leftWidth - 8, align: 'left', lineBreak: false, ellipsis: true,
     });
 
   const dividerY = margin + 29;
@@ -274,21 +274,21 @@ function drawThermalLabel(doc: PDFKit.PDFDocument, label: LabelLike) {
   const rows = collectRows(label).slice(0, 8);
   const rowsTop = dividerY + 2;
   const rowHeight = (footerY - rowsTop - 1) / Math.max(rows.length, 1);
-  const titleWidth = 49;
+  const titleWidth = 68;
   rows.forEach((row, index) => {
     const rowY = rowsTop + index * rowHeight;
     if (index > 0) {
       doc.moveTo(margin + 3, rowY).lineTo(leftRight, rowY)
         .lineWidth(0.25).strokeColor('#999999').stroke();
     }
-    doc.font('Helvetica-Bold').fontSize(5.4).fillColor('#000000')
+    doc.font('Helvetica-Bold').fontSize(6.1).fillColor('#000000')
       .text(row.label, margin + 4, rowY + 2.6, {
         width: titleWidth,
         height: Math.max(rowHeight - 3, 6),
         lineBreak: false,
         ellipsis: true,
       });
-    doc.font('Helvetica-Bold').fontSize(6.2)
+    doc.font('Helvetica-Bold').fontSize(6.6)
       .text(row.value, margin + 5 + titleWidth, rowY + 2.2, {
         width: leftWidth - titleWidth - 10,
         height: Math.max(rowHeight - 2.5, 6),

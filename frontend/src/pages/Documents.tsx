@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 
 import { api, uploadToSignedUrl } from '../api/client';
+import { evidenceMimeType, fileToBase64, openDocumentAttachment } from '../utils/evidence';
 import type { StoredDocument } from '../types';
 
 const categories = [
@@ -36,7 +37,7 @@ function expiryState(value?: string | null, reminderDays = 30) {
 
 export function Documents() {
   const [documents, setDocuments] = useState<StoredDocument[]>([]);
-  const [storage, setStorage] = useState({ enabled: false, maxDocumentBytes: 0 });
+  const [storage, setStorage] = useState({ enabled: false, maxDocumentBytes: 0, mode: 'DATABASE' });
   const [form, setForm] = useState({
     name: '',
     category: categories[0],
@@ -79,12 +80,20 @@ export function Documents() {
 
     try {
       let storageKey: string | null = null;
+      let uploadedInline = false;
 
       if (file) {
-        if (!storage.enabled) {
-          throw new Error('Configure o armazenamento S3 antes de enviar arquivos.');
+        if (!storage.enabled) throw new Error('Armazenamento indisponível.');
+        if (storage.maxDocumentBytes && file.size > storage.maxDocumentBytes) throw new Error('O arquivo excede o tamanho permitido.');
+        if (storage.mode === 'DATABASE') {
+          await api<StoredDocument>('/api/documents/upload-inline', { method: 'POST', body: JSON.stringify({
+            ...form, issuedAt: localDateToIso(form.issuedAt), expiresAt: localDateToIso(form.expiresAt),
+            reminderDays: Number(form.reminderDays), fileName: file.name,
+            mimeType: evidenceMimeType(file), contentBase64: await fileToBase64(file),
+          }) });
+          uploadedInline = true;
         }
-
+        if (!uploadedInline) {
         const signed = await api<{
           uploadUrl: string;
           storageKey: string;
@@ -93,22 +102,23 @@ export function Documents() {
           method: 'POST',
           body: JSON.stringify({
             fileName: file.name,
-            mimeType: file.type || 'application/octet-stream',
+            mimeType: evidenceMimeType(file),
             sizeBytes: file.size,
           }),
         });
 
         await uploadToSignedUrl(signed.uploadUrl, file, signed.headers);
         storageKey = signed.storageKey;
+        }
       }
 
-      await api<StoredDocument>('/api/documents', {
+      if (!uploadedInline) await api<StoredDocument>('/api/documents', {
         method: 'POST',
         body: JSON.stringify({
           name: form.name,
           category: form.category,
           fileName: file?.name || null,
-          mimeType: file?.type || null,
+          mimeType: file ? evidenceMimeType(file) : null,
           sizeBytes: file?.size || null,
           storageKey,
           issuedAt: localDateToIso(form.issuedAt),
@@ -127,8 +137,8 @@ export function Documents() {
         notes: '',
       });
       setFile(null);
-      setMessage('Documento cadastrado com sucesso.');
       await load();
+      setMessage('Documento cadastrado com sucesso.');
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Erro ao salvar documento.');
     } finally {
@@ -138,8 +148,7 @@ export function Documents() {
 
   async function openDocument(id: string) {
     try {
-      const data = await api<{ url: string }>(`/api/documents/${id}/download-url`);
-      window.open(data.url, '_blank', 'noopener,noreferrer');
+      await openDocumentAttachment(id);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Documento sem arquivo.');
     }
@@ -249,6 +258,7 @@ export function Documents() {
               <span className="text-sm font-black text-slate-700">Arquivo</span>
               <input
                 type="file"
+                accept=".pdf,.jpg,.jpeg,.png,.webp,.txt"
                 disabled={!storage.enabled}
                 onChange={(event) => setFile(event.target.files?.[0] || null)}
                 className="mt-2 block w-full rounded-2xl border border-dashed border-slate-300 p-3 text-sm"

@@ -12,7 +12,7 @@ const typeNames: Record<LabelType, string> = {
   PRODUTO_ABERTO: 'Produto aberto',
   PRODUCAO: 'Produção',
   DESCONGELAMENTO_DESSALGUE: 'Descongelamento / dessalgue',
-  ARMAZENAMENTO_CARNES: 'Armazenamento de carnes',
+  ARMAZENAMENTO_CARNES: 'Armazenamento de perecíveis',
   REEMBALAGEM: 'Reembalagem',
   AMOSTRAS: 'Amostra',
   NAO_CONFORME: 'Não conforme',
@@ -131,7 +131,7 @@ export function getLabelPrintRows(label: Label) {
   }
 
   if (label.type === 'ARMAZENAMENTO_CARNES') {
-    push('Tipo de carne', extra.meatType);
+    push('Tipo de alimento', extra.meatType);
     push('MAPA / SIF', extra.mapaSif);
     push('Recebimento', textValue(extra.receiptDate) ? formatPtDate(textValue(extra.receiptDate)) : formatPtDateTime(label.openedAt));
     push('Temperatura', temperature(extra.receivingTemperatureC));
