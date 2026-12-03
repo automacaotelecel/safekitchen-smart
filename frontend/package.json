@@ -1,10 +1,11 @@
+
 {
   "name": "safekitchen-smart-frontend",
   "version": "1.0.0",
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=20.19 <21"
+    "node": "26.x"
   },
   "scripts": {
     "dev": "vite --host 0.0.0.0 --port 5174 --strictPort",
@@ -31,3 +32,4 @@
     "tailwindcss": "^3.4.16"
   }
 }
+
